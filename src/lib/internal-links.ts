@@ -1,6 +1,44 @@
-import { fetchChain } from "./public-tools";
+/**
+ * Внутренняя перелинковка по живому сайту: карта сайта → страницы → граф ссылок.
+ *
+ * Правила (аудит кабинета 26.11.2026, M8):
+ * — обходится вся карта сайта (адрес из robots.txt или /sitemap.xml, индекс карт раскрывается);
+ *   если страниц больше лимита, адреса берутся равномерно по всей карте;
+ * — навигация — только ссылки из шапки, подвала, меню и сайдбара (по разметке), а не «всё,
+ *   на что ссылаются 80 % страниц»: иначе настоящие страницы попадали в навигацию;
+ * — служебные страницы (политика, контакты, корзина) сиротами не считаются;
+ * — доноры — страницы с текстом, той же темы, что цель; списки и разделы донорами не берутся;
+ * — анкор — дословное словосочетание из заголовка цели, найденное в тексте донора вне
+ *   существующих ссылок, с предложением, в которое оно встаёт.
+ */
+import { fetchChain, fetchText, parseRobots } from "./public-tools";
 
-export type InternalLinkEdge = { from: string; to: string; anchor: string };
+export type PageKind = "content" | "list" | "service";
+
+type Link = { to: string; anchor: string; nav: boolean };
+
+type Page = {
+  /** адрес, по которому пришли (из карты сайта) */
+  requested: string;
+  /** конечный адрес после редиректов */
+  url: string;
+  title: string;
+  h1: string;
+  headings: string[];
+  /** текст без шапки, подвала, меню, скриптов и стилей */
+  body: string;
+  /** тот же текст без текста существующих ссылок — здесь ищем место для нового анкора */
+  bodyNoLinks: string;
+  words: number;
+  /** доля слов, лежащих внутри ссылок, в основном тексте */
+  linkDensity: number;
+  kind: PageKind;
+  /** найден ли на странице структурный блок шапки, подвала или меню */
+  navFound: boolean;
+  links: Link[];
+};
+
+export type InternalLinkEdge = { from: string; to: string; anchor: string; nav: boolean };
 
 export type InternalLinksAudit = {
   site: string;
@@ -8,162 +46,622 @@ export type InternalLinksAudit = {
   score: number;
   pagesScanned: number;
   pagesFoundInSitemap: number;
+  contentPages: number;
+  listPages: number;
+  servicePages: number;
   linksFound: number;
   navigationLinks: number;
   contextualLinks: number;
+  navPages: number;
+  genericAnchors: number;
   orphans: string[];
   lowIncoming: { url: string; incoming: number }[];
   topTargets: { url: string; incoming: number }[];
   anchors: { anchor: string; count: number }[];
-  suggestions: { target: string; donor: string; reason: string }[];
+  suggestions: { target: string; donor: string; reason: string; overlap: string[] }[];
+  listsWithoutTextLinks: number;
   notes: string[];
 };
 
-/** Запрос через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется */
-async function fetchText(url: string): Promise<string | null> {
-  const r = await fetchChain(url);
-  if (r.error || r.status !== 200) return null;
-  return r.html;
-}
+export type CrawlOptions = { maxPages?: number; timeBudgetMs?: number; focusTargets?: string[] };
 
-function normalizeUrl(raw: string, base: string): string | null {
+export type Crawl = {
+  origin: string;
+  hosts: Set<string>;
+  pages: Page[];
+  sitemapUrls: number;
+  fromSitemap: boolean;
+  planned: number;
+  failed: number;
+  redirected: number;
+  stopped: "done" | "pages" | "time";
+  notes: string[];
+};
+
+// ─── Разметка ────────────────────────────────────────────────────────────────
+
+const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const RAW_TEXT_RX = /<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi;
+const TAG_RX = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+const NAV_TAGS = new Set(["header", "footer", "nav", "aside"]);
+const NAV_ROLES = new Set(["navigation", "banner", "contentinfo"]);
+/** класс или идентификатор блока, который является меню: main-menu, topnav, site-sidebar, breadcrumbs, pagination */
+const NAV_ATTR_RX = /(?:^|[\s_-])(?:[\w-]*menu[\w-]*|[\w-]*nav[\w-]*|side-?bar|[\w-]*breadcrumb[\w-]*|[\w-]*pager|pagination|header|footer|top-?bar|burger)(?:$|[\s_-])/i;
+const HEADING_TAGS = new Set(["title", "h1", "h2", "h3"]);
+/** закрытие такого тега — конец предложения в тексте */
+const BLOCK_END = new Set(["p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "blockquote", "td", "th", "dd", "dt", "figcaption", "summary", "main"]);
+/** открывающий тег закрывает незакрытый такой же элемент: <p>текст<p>текст */
+const AUTO_CLOSE: Record<string, string[]> = {
+  p: ["p"],
+  li: ["li"],
+  td: ["td", "th"],
+  th: ["td", "th"],
+  tr: ["td", "th", "tr"],
+  option: ["option"],
+  dt: ["dt", "dd"],
+  dd: ["dt", "dd"],
+};
+const PAGINATION_ANCHOR_RX = /^(?:\d{1,4}|[›»‹«→←…]+|страница\s*\d+|стр\.\s*\d+|next|prev|previous|далее|назад|вперед|вперёд|следующ\w*|предыдущ\w*|показать\s+(?:еще|ещё|больше|все|всё))$/i;
+/** анкор, который ничего не говорит о странице-цели */
+const GENERIC_ANCHOR_RX = /^(?:подробн\w*|читать\s|читайте\s|далее|здесь|тут|ссылк\w*|по ссылке|нажм\w*|перейт\w*|смотреть|показать|все\s|всё\s|больше|купить|заказать|оформить|записаться|запишитесь|оставить заявку|оставьте заявку|обратитесь|связаться|свяжитесь|позвонить|позвоните|написать|напишите|в корзину|наверх|назад|read more|learn more|click here|more|details?|next|prev|previous|back|home)(?![а-яёa-z])/i;
+const MAX_TEXT = 200_000;
+
+const decodeText = (s: string) =>
+  s
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&laquo;/g, "«")
+    .replace(/&raquo;/g, "»")
+    .replace(/&mdash;/g, "—")
+    .replace(/&ndash;/g, "–")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (m, h: string) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, n: string) => codePoint(Number(n)))
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+
+function codePoint(n: number): string {
   try {
-    const url = new URL(raw, base);
-    if (!/^https?:$/.test(url.protocol)) return null;
-    url.hash = "";
-    url.search = "";
-    let path = url.pathname.replace(/\/+$/, "");
-    if (path === "") path = "/";
-    return url.origin + path;
+    return String.fromCodePoint(n);
   } catch {
-    return null;
+    return " ";
   }
 }
 
-function extractLinks(html: string, base: string): { to: string; anchor: string }[] {
-  const out: { to: string; anchor: string }[] = [];
-  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const to = normalizeUrl(m[1], base);
-    if (!to) continue;
-    const anchor = m[2]
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 120);
-    out.push({ to, anchor });
+const countWords = (s: string) => (s.match(/[\p{L}\p{N}]+/gu) || []).length;
+
+function attr(attrs: string, name: string): string {
+  const m = attrs.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i"));
+  return m ? (m[1] ?? m[2] ?? m[3] ?? "") : "";
+}
+
+export function normalizeUrl(raw: string, base: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim().replace(/&amp;/g, "&"), base);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  url.hash = "";
+  url.search = "";
+  let path = url.pathname.replace(/\/+$/, "");
+  if (path === "") path = "/";
+  return url.origin + path;
+}
+
+const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
+
+function hostOf(u: string): string {
+  try {
+    return bareHost(new URL(u).hostname);
+  } catch {
+    return "";
+  }
+}
+
+const sectionOf = (u: string) =>
+  u
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .split("/")
+    .filter(Boolean)[0] || "";
+
+/**
+ * Разбор одной страницы стеком тегов: каждая ссылка знает, лежит ли она в шапке, подвале,
+ * меню или сайдбаре; текст копится отдельно от навигационных блоков и отдельно от
+ * текста ссылок.
+ */
+export function parsePage(html: string, pageUrl: string): Omit<Page, "requested"> {
+  const src = html
+    .replace(/<!DOCTYPE[^>]*>|<!\[CDATA\[[\s\S]*?\]\]>|<![^>]*>/gi, " ")
+    .replace(RAW_TEXT_RX, " ");
+  const stack: { tag: string; nav: boolean }[] = [];
+  const links: Link[] = [];
+  const headings: string[] = [];
+  let body = "";
+  let bodyNoLinks = "";
+  let linkWords = 0;
+  let title = "";
+  let h1 = "";
+  let navFound = false;
+  let log = "";
+  let a: { href: string; nav: boolean; start: number } | null = null;
+  let cap: { tag: string; start: number } | null = null;
+
+  const inNav = () => stack.some((s) => s.nav);
+  const closeA = () => {
+    if (!a) return;
+    const anchor = log.slice(a.start).replace(/\s+/g, " ").trim().slice(0, 120);
+    const to = normalizeUrl(a.href, pageUrl);
+    if (to) links.push({ to, anchor, nav: a.nav || PAGINATION_ANCHOR_RX.test(anchor) });
+    a = null;
+  };
+  const finishCap = () => {
+    if (!cap) return;
+    const t = log.slice(cap.start).replace(/\s+/g, " ").trim();
+    if (cap.tag === "title") title = t.slice(0, 300);
+    else {
+      if (cap.tag === "h1" && !h1) h1 = t.slice(0, 200);
+      if (t) headings.push(t.slice(0, 200));
+    }
+    cap = null;
+  };
+
+  // Текст между тегами берём срезами от одного тега до следующего.
+  let last = 0;
+  const pushText = (raw: string) => {
+    const t = decodeText(raw);
+    if (!t.trim()) return;
+    log += t;
+    const nav = inNav();
+    const link = stack.some((s) => s.tag === "a");
+    // текст внутри <head> — служебный: в тело страницы не идёт
+    if (stack.some((s) => s.tag === "head")) return;
+    if (link && !nav) linkWords += countWords(t);
+    if (!nav) {
+      if (body && !/\s$/.test(body) && !/^[\s,.;:!?)]/.test(t)) body += " ";
+      body += t;
+      if (!link) {
+        if (bodyNoLinks && !/\s$/.test(bodyNoLinks) && !/^[\s,.;:!?)]/.test(t)) bodyNoLinks += " ";
+        bodyNoLinks += t;
+      }
+    }
+  };
+  /** конец блока — граница предложения: иначе заголовок и абзац склеиваются */
+  const sentenceBreak = () => {
+    if (inNav()) return;
+    body += ". ";
+    if (!stack.some((s) => s.tag === "a")) bodyNoLinks += ". ";
+  };
+  for (const m of src.matchAll(TAG_RX)) {
+    const index = m.index ?? 0;
+    if (index > last) pushText(src.slice(last, index));
+    last = index + m[0].length;
+    const closing = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const attrs = m[3] || "";
+    if (closing) {
+      if (tag === "a") closeA();
+      if (cap && cap.tag === tag) finishCap();
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].tag === tag) {
+          stack.length = i;
+          break;
+        }
+      }
+      if (BLOCK_END.has(tag)) sentenceBreak();
+      continue;
+    }
+    const selfClosed = /\/\s*$/.test(attrs) || VOID_TAGS.has(tag);
+    if (tag === "br") {
+      sentenceBreak();
+      continue;
+    }
+    if (tag === "a") {
+      closeA();
+      const href = attr(attrs, "href");
+      const nav = inNav();
+      a = href ? { href, nav, start: log.length } : null;
+      stack.push({ tag, nav });
+      if (selfClosed) {
+        closeA();
+        stack.pop();
+      }
+      continue;
+    }
+    if (HEADING_TAGS.has(tag)) cap = { tag, start: log.length };
+    if (selfClosed) continue;
+    const autoclose = AUTO_CLOSE[tag];
+    if (autoclose) {
+      while (stack.length && autoclose.includes(stack[stack.length - 1].tag)) stack.pop();
+    }
+    const role = attr(attrs, "role").toLowerCase();
+    const structural = NAV_TAGS.has(tag);
+    const nav = inNav() || structural || NAV_ROLES.has(role) || NAV_ATTR_RX.test(`${attr(attrs, "class")} ${attr(attrs, "id")}`);
+    if (structural) navFound = true;
+    stack.push({ tag, nav });
+  }
+  if (last < src.length) pushText(src.slice(last));
+  closeA();
+
+  body = body.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  bodyNoLinks = bodyNoLinks.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  const words = countWords(body);
+  return {
+    url: pageUrl,
+    title,
+    h1,
+    headings,
+    body,
+    bodyNoLinks,
+    words,
+    linkDensity: words ? linkWords / words : 0,
+    kind: pageKindOf(pageUrl, words, words ? linkWords / words : 0),
+    navFound,
+    links,
+  };
+}
+
+const SERVICE_LAST_EXACT = new Set([
+  "vhod", "login", "signin", "korzina", "cart", "checkout", "dostavka", "delivery", "shipping", "oplata", "payment", "pay",
+  "faq", "voprosy", "vopros-otvet", "poisk", "search", "sitemap", "karta-sayta", "karta-saita", "o-kompanii", "o-nas", "about",
+  "privacy", "consent", "cookies", "terms", "usloviya", "profile", "kabinet", "wishlist", "my-account", "sravnenie", "compare",
+  "kontakty", "contact", "contacts", "svyaz", "politika", "oferta", "dogovor", "soglasie", "rekvizity", "garantii", "vozvrat",
+]);
+const SERVICE_LAST_PREFIX = ["politika", "oferta", "dogovor", "soglasie", "rekvizit", "vozvrat", "korzin", "wishlist", "izbrann", "registrac", "vosstanovlen", "lichnyj-kabinet"];
+const LIST_LAST = new Set([
+  "catalog", "katalog", "shop", "magazin", "price", "prices", "ceny", "tseny", "produkciya", "products", "news", "novosti", "blog",
+  "stati", "articles", "archive", "photo", "gallery", "video", "karta-sayta", "karta-saita", "sitemap", "poisk", "search",
+]);
+const LIST_ANY = new Set(["category", "categories", "tag", "tags", "product-category", "page", "author", "authors", "filter"]);
+
+/** Тип страницы по адресу, объёму текста и плотности ссылок */
+export function pageKindOf(url: string, words: number, linkDensity: number): PageKind {
+  let path = "/";
+  try {
+    path = new URL(url).pathname.replace(/\/+$/, "") || "/";
+  } catch {
+    /* оставляем корень */
+  }
+  const segs = path.toLowerCase().split("/").filter(Boolean);
+  const last = segs[segs.length - 1] || "";
+  const short = segs.length <= 2;
+  if (short && (SERVICE_LAST_EXACT.has(last) || SERVICE_LAST_PREFIX.some((p) => last.startsWith(p)))) return "service";
+  if (segs.some((s) => LIST_ANY.has(s)) || (short && LIST_LAST.has(last)) || linkDensity > 0.5 || words < 120) return "list";
+  return "content";
+}
+
+// ─── Тема страницы ───────────────────────────────────────────────────────────
+
+const RU_SUFFIXES = ["иями", "ями", "иях", "ами", "ого", "его", "ому", "ему", "ыми", "ими", "ать", "ять", "ить", "еть", "ых", "их", "ах", "ях", "ов", "ев", "ей", "ой", "ый", "ий", "ая", "яя", "ое", "ые", "ую", "юю", "ом", "ем", "ам", "ям", "ие", "ся", "сь", "и", "ы", "а", "я", "о", "е", "у", "ю", "ь", "й"];
+
+/** Грубая основа слова: одно окончание, чтобы «страницы» и «страница» совпали */
+function stem(word: string): string {
+  if (/^[a-z]+$/.test(word)) {
+    for (const [suf, min] of [["ing", 5], ["ed", 5], ["es", 4], ["s", 4]] as const) {
+      if (word.endsWith(suf) && word.length - suf.length >= min) return word.slice(0, -suf.length);
+    }
+    return word;
+  }
+  for (const suf of RU_SUFFIXES) {
+    if (word.endsWith(suf) && word.length - suf.length >= 4) return word.slice(0, -suf.length);
+  }
+  return word;
+}
+
+/** Основы слов, которые ничего не говорят о теме страницы (запись — словарной формой) */
+const TOPIC_STOP = new Set(
+  (
+    "какой какое которая которые который зачем почему когда только самый самый лучший простой основной главный быстрый " +
+    "правило способ пример итог вывод важный полезный возможно возможность нужно стоит делает делают помогает помогают позволяет позволяют " +
+    "работает работают означает значит например среди другой также поэтому иногда очень более менее каждый любой чтобы через " +
+    "после сегодня сейчас заключение результат особенность функция возможность преимущество рекомендация совет ответ вопрос " +
+    "ошибка помощь сайт страница ссылка ссылки ссылка инструмент сервис платформа приложение программа анализ обзор отзыв " +
+    "сравнение отличие разница компания россия бизнес услуга руководство инструкция новость статья блог выбрать заказ купить " +
+    "стоимость сколько регистрация вход кабинет бесплатно онлайн материал данные версия форма должен наш ваш ваши свои весь " +
+    "слово слова числа число время такое таким такими именно просто совсем почти слишком всегда никогда обычно часто сначала " +
+    "затем потом ведь между кроме включая относится относятся касается касаются требуется подходят выглядит происходят называется " +
+    "называют используется используют приходится остается остаются находится находятся включает включают считается считают " +
+    "выступает получить получите наличие вместо вместе работа работу работы работ отличается отличаются отличает отличают " +
+    "входит входят входящие нужно важно важно главное основное просто сложно достаточно действительно реально обычно " +
+    "полный полная основные быстрый простой важный главный полезный большой " +
+    "большая большое небольшой новый новая новое первый первая первое последний последние любой любое само самое сами " +
+    "this that with from your have will what when where which should about best free guide more read full complete need know here"
+  )
+    .split(" ")
+    .map(stem),
+);
+
+/** Аббревиатуры (SEO, GEO, API, ИКС) тематику задают, хотя короче четырёх букв */
+const ACRONYM_RX = /^[A-ZА-ЯЁ]{2,5}$/;
+
+function topicWords(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.replace(/ё/g, "е").split(/[^\p{L}\p{N}]+/u)) {
+    if (ACRONYM_RX.test(raw)) {
+      if (!TOPIC_STOP.has(raw)) out.add(raw);
+      continue;
+    }
+    const w = raw.toLowerCase();
+    if (w.length < 4) continue;
+    const s = stem(w);
+    if (s.length >= 4 && !TOPIC_STOP.has(s)) out.add(s);
   }
   return out;
 }
 
-async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      results[index] = await fn(items[index]);
+/** Тема-слово, на которое можно опереться в анкоре: длинная основа или аббревиатура */
+const strongWord = (s: string) => s.length >= 5 || ACRONYM_RX.test(s);
+
+/** Заголовок без имени сайта: часть до «|», тире или точки-разделителя */
+function cleanTitle(raw: string): string {
+  const t = raw.replace(/\s+/g, " ").trim();
+  const parts = t.split(/\s[|]\s|\s·\s|\s—\s|\s–\s/);
+  return (parts[0] || t).slice(0, 200);
+}
+
+/** Последний сегмент адреса словами — только кириллица: транслит тему не раскрывает */
+function slugText(url: string): string {
+  let last = "";
+  try {
+    last = decodeURIComponent(url.split("?")[0].replace(/\/+$/, "").split("/").pop() || "");
+  } catch {
+    last = "";
+  }
+  return last
+    .split(/[-_]+/)
+    .filter((w) => /\p{Script=Cyrillic}/u.test(w))
+    .join(" ");
+}
+
+function topicOf(p: Pick<Page, "title" | "h1" | "url" | "headings">, headings: boolean): Set<string> {
+  return topicWords(`${cleanTitle(p.title)} ${p.h1} ${slugText(p.url)} ${headings ? p.headings.join(" ") : ""}`);
+}
+
+/** Главная страница в сироты и цели не попадает: на неё всегда есть ссылка из шапки */
+const isRoot = (u: string) => /^https?:\/\/[^/]+\/?$/i.test(u);
+
+// ─── Карта сайта и обход ─────────────────────────────────────────────────────
+
+async function readSitemap(origin: string): Promise<{ urls: string[]; declared: boolean; files: number }> {
+  const own = (u: string) => hostOf(u) === hostOf(origin);
+  const queue: string[] = [];
+  let declared = false;
+  const robotsTxt = await fetchText(`${origin}/robots.txt`).catch(() => null);
+  if (robotsTxt) {
+    const listed = parseRobots(robotsTxt).sitemaps.filter(own);
+    if (listed.length) {
+      declared = true;
+      queue.push(...listed.slice(0, 5));
     }
-  });
-  await Promise.all(workers);
-  return results;
+  }
+  if (!queue.length) queue.push(`${origin}/sitemap.xml`);
+  const seenFiles = new Set<string>();
+  const urls: string[] = [];
+  while (queue.length && seenFiles.size < 60) {
+    const file = queue.shift()!;
+    if (seenFiles.has(file)) continue;
+    seenFiles.add(file);
+    const xml = await fetchText(file).catch(() => null);
+    if (!xml) continue;
+    const locs = [...xml.matchAll(/<loc>\s*([\s\S]*?)\s*<\/loc>/gi)].map((m) => m[1].trim().replace(/&amp;/g, "&"));
+    if (/<sitemapindex/i.test(xml)) {
+      queue.push(...locs.filter((l) => /^https?:/i.test(l)).slice(0, 30));
+      continue;
+    }
+    urls.push(...locs);
+  }
+  return { urls, declared, files: seenFiles.size };
+}
+
+/** Из длинного списка — равномерно по всему списку, чтобы попали и последние разделы */
+function pickEvenly(items: string[], limit: number): string[] {
+  if (items.length <= limit) return items;
+  const out: string[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < limit; i++) {
+    const idx = Math.floor((i * items.length) / limit);
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(items[idx]);
+    }
+  }
+  return out;
+}
+
+async function fetchPage(url: string): Promise<Page | null> {
+  const r = await fetchChain(url);
+  if (r.error || r.status !== 200) return null;
+  const type = r.headers["content-type"] || "";
+  if (type && !/html|xml|text/i.test(type)) return null;
+  const final = normalizeUrl(r.finalUrl, url) || url;
+  return { requested: url, ...parsePage(r.html, final) };
 }
 
 /**
- * Аудит внутренней перелинковки по живому сайту: sitemap → страницы → ссылки.
- * Навигационные ссылки (встречаются почти на всех страницах) отделяются от
- * контекстных: иначе меню и футер создают ложную картину «всё перелинковано».
+ * Обход сайта: адреса из карты сайта (вся карта; при превышении лимита — равномерно),
+ * без карты — от главной по внутренним ссылкам.
  */
-export async function auditInternalLinks(
-  rawSite: string,
-  opts: { maxPages?: number } = {},
-): Promise<InternalLinksAudit | { error: string }> {
+export async function crawlSite(rawSite: string, opts: CrawlOptions = {}): Promise<Crawl | { error: string }> {
   let origin: string;
   try {
-    const url = new URL(rawSite.trim().match(/^https?:\/\//i) ? rawSite.trim() : `https://${rawSite.trim()}`);
-    origin = url.origin;
+    const u = new URL(rawSite.trim().match(/^https?:\/\//i) ? rawSite.trim() : `https://${rawSite.trim()}`);
+    if (!/^https?:$/.test(u.protocol)) throw new Error("scheme");
+    origin = u.origin;
   } catch {
     return { error: "Некорректный адрес сайта" };
   }
-
-  const maxPages = Math.min(Math.max(opts.maxPages ?? 40, 5), 100);
+  const budget = Math.min(Math.max(opts.maxPages ?? 150, 5), 1000);
+  const deadline = Date.now() + (opts.timeBudgetMs ?? 150_000);
   const notes: string[] = [];
+  const hosts = new Set([hostOf(origin)]);
+  const internal = (u: string) => hosts.has(hostOf(u));
 
-  const sitemap = await fetchText(`${origin}/sitemap.xml`);
-  let urls: string[] = sitemap
-    ? [...sitemap.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)]
-        .map((m) => normalizeUrl(m[1].trim(), origin))
-        .filter((u): u is string => Boolean(u) && u!.startsWith(origin))
-    : [];
-
-  if (urls.length === 0) {
-    notes.push("sitemap.xml не найден или пуст — стартовали с главной страницы");
-    urls = [origin + "/"];
-  }
-
-  const unique = [...new Set(urls)];
-  const pagesVisited = unique.slice(0, maxPages);
-  if (unique.length > maxPages) {
-    notes.push(`В sitemap ${unique.length} URL, проверены первые ${maxPages}: увеличьте maxPages для полного обхода`);
-  }
-
-  const fetched = await pool(pagesVisited, 6, async (pageUrl) => ({
-    url: pageUrl,
-    html: await fetchText(pageUrl),
-  }));
-
-  const pages = fetched.filter((p): p is { url: string; html: string } => Boolean(p.html));
-  if (pages.length === 0) {
-    return { error: "Не удалось загрузить ни одной страницы сайта" };
-  }
-
-  const edges: InternalLinkEdge[] = [];
-  const targetsOnPage = new Map<string, Set<string>>();
-
-  for (const page of pages) {
-    const seen = new Set<string>();
-    const links = extractLinks(page.html, page.url).filter((l) => l.to.startsWith(origin));
-    for (const link of links) {
-      if (seen.has(link.to)) continue;
-      seen.add(link.to);
-      edges.push({ from: page.url, to: link.to, anchor: link.anchor });
+  const map = await readSitemap(origin);
+  const focus = (opts.focusTargets || []).map((t) => normalizeUrl(t, origin)).filter((t): t is string => Boolean(t));
+  let planned: string[] = [];
+  let sitemapUrls = 0;
+  const fromSitemap = map.urls.length > 0;
+  if (fromSitemap) {
+    for (const u of map.urls) {
+      const h = hostOf(u);
+      if (h) hosts.add(h);
     }
-    targetsOnPage.set(page.url, seen);
+    const unique = [...new Set(map.urls.map((u) => normalizeUrl(u, origin)).filter((u): u is string => Boolean(u) && internal(u!)))];
+    sitemapUrls = unique.length;
+    planned = pickEvenly(unique, budget);
+    for (const f of focus) {
+      if (unique.includes(f) && !planned.includes(f)) planned = [f, ...planned].slice(0, budget);
+    }
+  } else {
+    notes.push(
+      map.declared
+        ? "Карта сайта из robots.txt не открылась — обход начат с главной страницы по ссылкам"
+        : "robots.txt и sitemap.xml не дали адресов — обход начат с главной страницы по ссылкам"
+    );
+    for (const f of focus) if (!planned.includes(f)) planned.push(f);
+    planned.push(`${origin}/`);
   }
 
-  const navThreshold = Math.max(2, Math.ceil(pages.length * 0.8));
-  const perTarget = new Map<string, number>();
-  for (const edge of edges) {
-    perTarget.set(edge.to, (perTarget.get(edge.to) || 0) + 1);
+  const pages: Page[] = [];
+  let failed = 0;
+  let redirected = 0;
+  let stopped: Crawl["stopped"] = "done";
+  const seen = new Set<string>();
+  const accept = (page: Page, requested: string) => {
+    if (page.url !== requested) redirected++;
+    if (seen.has(page.url)) return;
+    seen.add(page.url);
+    pages.push(page);
+  };
+
+  if (fromSitemap) {
+    let cursor = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(6, planned.length) }, async () => {
+        while (cursor < planned.length) {
+          if (Date.now() > deadline) {
+            stopped = "time";
+            return;
+          }
+          const url = planned[cursor++];
+          const page = await fetchPage(url);
+          if (!page) {
+            failed++;
+            continue;
+          }
+          accept(page, url);
+        }
+      })
+    );
+    if (stopped === "done" && sitemapUrls > planned.length) stopped = "pages";
+  } else {
+    const queue = [`${origin}/`];
+    const enqueued = new Set(queue);
+    while (queue.length && pages.length < budget) {
+      if (Date.now() > deadline) {
+        stopped = "time";
+        break;
+      }
+      const batch = queue.splice(0, 6);
+      const got = await Promise.all(batch.map(fetchPage));
+      got.forEach((page, i) => {
+        if (!page) {
+          failed++;
+          return;
+        }
+        accept(page, batch[i]);
+        for (const l of page.links) {
+          if (internal(l.to) && !enqueued.has(l.to) && !/\.(pdf|jpg|jpeg|png|gif|webp|svg|zip|docx?|xlsx?|mp4|xml|json)$/i.test(l.to)) {
+            enqueued.add(l.to);
+            queue.push(l.to);
+          }
+        }
+      });
+      queue.splice(budget);
+    }
+    if (pages.length >= budget) stopped = "pages";
   }
 
-  const navigation = new Set<string>();
-  for (const [target, count] of perTarget) {
-    if (count >= navThreshold) navigation.add(target);
+  if (!pages.length) return { error: "Не удалось загрузить ни одной страницы сайта" };
+
+  const kinds = { content: 0, list: 0, service: 0 };
+  for (const p of pages) kinds[p.kind]++;
+  if (fromSitemap) {
+    const src = map.declared ? "robots.txt" : "sitemap.xml";
+    notes.push(`В карте сайта (${src}) ${sitemapUrls} адресов, открыто ${pages.length}`);
+    if (stopped === "pages") notes.push("Проверены не все адреса: взяты равномерно по всей карте, чтобы попали все разделы. Для полного обхода увеличьте число страниц");
   }
+  if (stopped === "time") {
+    notes.push(
+      fromSitemap
+        ? `Обход остановлен по времени: открыто ${pages.length} из ${planned.length} адресов. Увеличьте лимит страниц или повторите позже`
+        : `Обход остановлен по времени: открыто ${pages.length} страниц. Увеличьте лимит страниц или повторите позже`
+    );
+  }
+  if (failed) notes.push(`${failed} адресов не открылись или отдали не HTML`);
+  if (redirected) notes.push(`${redirected} адресов отдают редирект: в карте сайта должен стоять конечный адрес`);
+  if (!pages.some((p) => p.navFound) && pages.length >= 3) notes.push("Шапка, подвал и меню не распознаны ни на одной странице: навигационные ссылки могли попасть в ссылки из текста");
+  if (stopped !== "done") notes.push("Обход неполный: сироты посчитаны только по открытым страницам, часть из них может иметь входящие с непроверенных");
+  notes.push(`Страниц: текстовых ${kinds.content}, разделов и подборок ${kinds.list}, служебных ${kinds.service} (политика, контакты, корзина — сиротами не считаются)`);
 
-  const contextual = edges.filter((e) => !navigation.has(e.to) && e.from !== e.to);
+  return { origin, hosts, pages, sitemapUrls, fromSitemap, planned: planned.length, failed, redirected, stopped, notes };
+}
 
+// ─── Аудит ───────────────────────────────────────────────────────────────────
+
+function graphOf(crawl: Crawl) {
+  const nav: InternalLinkEdge[] = [];
+  const ctx: InternalLinkEdge[] = [];
+  for (const p of crawl.pages) {
+    const navSeen = new Set<string>();
+    const ctxSeen = new Set<string>();
+    for (const l of p.links) {
+      if (!crawl.hosts.has(hostOf(l.to)) || l.to === p.url) continue;
+      if (l.nav) {
+        if (!navSeen.has(l.to)) {
+          navSeen.add(l.to);
+          nav.push({ from: p.url, to: l.to, anchor: l.anchor, nav: true });
+        }
+      } else if (!ctxSeen.has(l.to)) {
+        ctxSeen.add(l.to);
+        ctx.push({ from: p.url, to: l.to, anchor: l.anchor, nav: false });
+      }
+    }
+  }
   const incoming = new Map<string, number>();
-  for (const edge of contextual) {
-    incoming.set(edge.to, (incoming.get(edge.to) || 0) + 1);
+  /** кто уже ссылается на цель из текста (навигационные ссылки не в счёт) */
+  const linkedFrom = new Map<string, Set<string>>();
+  for (const e of ctx) {
+    incoming.set(e.to, (incoming.get(e.to) || 0) + 1);
+    if (!linkedFrom.has(e.to)) linkedFrom.set(e.to, new Set());
+    linkedFrom.get(e.to)!.add(e.from);
   }
+  return { nav, ctx, incoming, linkedFrom };
+}
 
+export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
+  const { ctx, nav, incoming, linkedFrom } = graphOf(crawl);
+  const pages = crawl.pages;
   const scanned = new Set(pages.map((p) => p.url));
-  const orphans = [...scanned].filter((u) => !incoming.has(u));
-  const lowIncoming = [...incoming.entries()]
-    .filter(([u, n]) => scanned.has(u) && n === 1)
-    .map(([url, n]) => ({ url, incoming: n }));
-
+  const content = pages.filter((p) => p.kind === "content" && !isRoot(p.url));
+  const orphans = content.filter((p) => !incoming.has(p.url)).map((p) => p.url);
+  const lowIncoming = content
+    .filter((p) => incoming.get(p.url) === 1)
+    .map((p) => ({ url: p.url, incoming: 1 }));
+  const listsWithoutTextLinks = pages.filter((p) => p.kind === "list" && !incoming.has(p.url) && scanned.has(p.url)).length;
   const topTargets = [...incoming.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 15)
     .map(([url, n]) => ({ url, incoming: n }));
-
   const anchorsMap = new Map<string, number>();
-  for (const edge of contextual) {
-    const key = edge.anchor.toLowerCase().trim();
+  let genericAnchors = 0;
+  for (const e of ctx) {
+    const key = e.anchor.toLowerCase().trim();
     if (!key) continue;
+    if (GENERIC_ANCHOR_RX.test(key)) genericAnchors++;
     anchorsMap.set(key, (anchorsMap.get(key) || 0) + 1);
   }
   const anchors = [...anchorsMap.entries()]
@@ -171,79 +669,115 @@ export async function auditInternalLinks(
     .slice(0, 20)
     .map(([anchor, count]) => ({ anchor, count }));
 
-  // Эвристика, не редакционное решение: донором предлагаем страницу того же
-  // раздела с наибольшим числом исходящих ссылок, которая ещё не ссылается на цель.
-  const outgoingByPage = new Map<string, number>();
-  for (const edge of contextual) {
-    outgoingByPage.set(edge.from, (outgoingByPage.get(edge.from) || 0) + 1);
-  }
-
-  const suggestions: { target: string; donor: string; reason: string }[] = [];
+  const topicByPage = new Map(pages.map((p) => [p.url, topicOf(p, true)]));
+  const wide = siteWideWords(pages, topicByPage);
+  const suggestions: InternalLinksAudit["suggestions"] = [];
   for (const target of orphans.slice(0, 15)) {
-    const prefix = target.replace(origin, "").split("/").filter(Boolean)[0] || "";
-    const candidates = [...outgoingByPage.entries()]
-      .filter(([page]) => page !== target)
-      .filter(([page]) => {
-        const pagePrefix = page.replace(origin, "").split("/").filter(Boolean)[0] || "";
-        return prefix === "" ? true : pagePrefix === prefix;
-      })
-      .sort((a, b) => b[1] - a[1]);
-    const donor = candidates[0]?.[0];
-    if (!donor) continue;
-    suggestions.push({
-      target,
-      donor,
-      reason: prefix
-        ? `Тот же раздел «/${prefix}», у донора больше всего контекстных ссылок`
-        : "Раздел не определён — предложен донор с наибольшим числом ссылок",
-    });
+    const tw = topicByPage.get(target) || new Set<string>();
+    const section = sectionOf(target);
+    const best = relevantDonors(pages, target, tw, topicByPage, linkedFrom.get(target) || new Set(), wide)
+      .sort((a, b) => b.overlap.length - a.overlap.length || Number(sectionOf(b.page.url) === section) - Number(sectionOf(a.page.url) === section) || b.page.words - a.page.words)[0];
+    suggestions.push(
+      best
+        ? {
+            target,
+            donor: best.page.url,
+            overlap: best.overlap,
+            reason: `Та же тема: общие слова в заголовках — ${best.overlap.slice(0, 4).map((w) => `«${w}»`).join(", ")}. ${sectionOf(best.page.url) === section ? "Донор из того же раздела, " : "Донор "}ещё не ссылается на цель`,
+          }
+        : {
+            target,
+            donor: "",
+            overlap: [],
+            reason: "Страницы той же темы с текстом не нашлись: добавить ссылку можно только вручную",
+          }
+    );
   }
 
-  // Оценка структуры /100 (скилл internal-linking): −10 сирота, −5 важная глубже
-  // 3 кликов, −5 без контекстных входящих, −10 остров; пол 0.
-  let penalty = 0;
-  penalty += orphans.length * 10;
-  const noIncoming = [...scanned].filter((u) => !incoming.has(u)).length;
-  penalty += Math.max(0, noIncoming - orphans.length) * 5;
+  // Оценка структуры /100 (скилл internal-linking): −10 за сироту, −10 за раздел-остров; пол 0.
+  let penalty = orphans.length * 10;
   const sections = new Map<string, Set<string>>();
   for (const p of pages) {
-    const key = p.url.replace(origin, "").split("/").filter(Boolean).slice(0, 1).join("/") || "/";
+    const key = sectionOf(p.url) || "/";
     if (!sections.has(key)) sections.set(key, new Set());
     sections.get(key)!.add(p.url);
   }
   for (const [sec, set] of sections) {
     if (set.size < 2 || sec === "/") continue;
-    let internal = 0;
-    for (const e of contextual) {
-      const fromSec = e.from.replace(origin, "").split("/").filter(Boolean).slice(0, 1).join("/") || "/";
-      const toSec = e.to.replace(origin, "").split("/").filter(Boolean).slice(0, 1).join("/") || "/";
-      if (fromSec === sec && toSec === sec) internal++;
-    }
-    if (internal === 0) penalty += 10;
+    const linkedInside = ctx.some((e) => (sectionOf(e.from) || "/") === sec && (sectionOf(e.to) || "/") === sec);
+    if (!linkedInside) penalty += 10;
   }
   const score = Math.max(0, Math.min(100, 100 - penalty));
 
   return {
-    site: origin,
+    site: crawl.origin,
     score,
     pagesScanned: pages.length,
-    pagesFoundInSitemap: unique.length,
-    linksFound: edges.length,
-    navigationLinks: edges.length - contextual.length,
-    contextualLinks: contextual.length,
+    pagesFoundInSitemap: crawl.sitemapUrls,
+    contentPages: content.length,
+    listPages: pages.filter((p) => p.kind === "list").length,
+    servicePages: pages.filter((p) => p.kind === "service").length,
+    linksFound: nav.length + ctx.length,
+    navigationLinks: nav.length,
+    contextualLinks: ctx.length,
+    navPages: pages.filter((p) => p.navFound).length,
+    genericAnchors,
     orphans,
     lowIncoming,
     topTargets,
     anchors,
     suggestions,
-    notes,
+    listsWithoutTextLinks,
+    notes: crawl.notes,
   };
 }
 
+/** Слова из заголовков половины текстовых страниц сайта: тему не различают («продвижение» на сайте про продвижение) */
+function siteWideWords(pages: Page[], topicByPage: Map<string, Set<string>>): Set<string> {
+  const count = new Map<string, number>();
+  let n = 0;
+  for (const p of pages) {
+    if (p.kind !== "content" || isRoot(p.url)) continue;
+    n++;
+    for (const w of topicByPage.get(p.url) || []) count.set(w, (count.get(w) || 0) + 1);
+  }
+  const out = new Set<string>();
+  if (n < 5) return out;
+  for (const [w, c] of count) if (c / n >= 0.5) out.add(w);
+  return out;
+}
+
+/** Доноры для цели: текстовые страницы той же темы, которые ещё не ссылаются на цель из текста */
+function relevantDonors(
+  pages: Page[],
+  target: Page | string,
+  targetWords: Set<string>,
+  topicByPage: Map<string, Set<string>>,
+  linkedFrom: Set<string>,
+  siteWide: Set<string>
+): { page: Page; overlap: string[] }[] {
+  const targetUrl = typeof target === "string" ? target : target.url;
+  const words = [...targetWords].filter((w) => !siteWide.has(w));
+  const out: { page: Page; overlap: string[] }[] = [];
+  for (const p of pages) {
+    if (p.kind !== "content" || p.words < 250 || p.url === targetUrl || linkedFrom.has(p.url)) continue;
+    const overlap = words.filter((w) => topicByPage.get(p.url)?.has(w));
+    const relevant = overlap.length >= 1 && (words.length <= 2 || overlap.length / words.length >= 0.3);
+    if (relevant) out.push({ page: p, overlap });
+  }
+  return out;
+}
+
+export async function auditInternalLinks(rawSite: string, opts: CrawlOptions = {}): Promise<InternalLinksAudit | { error: string }> {
+  const crawl = await crawlSite(rawSite, opts);
+  if ("error" in crawl) return crawl;
+  return auditFromCrawl(crawl);
+}
+
 // ─── Кампания по скиллу internal-linking ────────────────────────────────────
-// Анкор = ДОСЛОВНАЯ подстрока текста донора (не выдумывается), гейт валидации:
-// донор ещё не ссылается на цель; ≤3 ссылок с донора; ≤3 входящих предложений
-// на цель; один анкор ≤2 раз на кампанию; анкор вне существующих ссылок.
+// Анкор = ДОСЛОВНАЯ подстрока текста донора вне существующих ссылок, гейт валидации:
+// донор той же темы и ещё не ссылается на цель; ≤3 ссылок с донора; ≤3 входящих
+// предложений на цель; один анкор ≤2 раз на кампанию; анкор не общий («подробнее»).
 
 export type CampaignLink = {
   donor: string;
@@ -251,6 +785,9 @@ export type CampaignLink = {
   target: string;
   targetTitle: string;
   reason: string;
+  /** предложение донора, в которое встаёт анкор */
+  context: string;
+  overlap: string[];
 };
 
 export type LinkCampaign = {
@@ -259,172 +796,162 @@ export type LinkCampaign = {
   links: CampaignLink[];
   rejected: { target: string; reason: string }[];
   anchorsUsed: { anchor: string; count: number }[];
+  notes: string[];
 };
 
-function bodyText(html: string): string {
-  return html
-    .replace(/<(nav|header|footer|aside|script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SEP = "(?:[\\s\\u00A0]+|[,;:\\-–—][\\s\\u00A0]*)";
+
+/** Первое вхождение словосочетания в тексте: без флага g, иначе match() не вернёт индекс */
+function phraseRx(phrase: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${phrase.split(" ").map(esc).join(SEP)})(?![\\p{L}\\p{N}])`, "iu");
 }
 
-function titleOf(html: string, fallbackUrl: string): string {
-  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
-    ?.replace(/\s*[|—–-]\s*[^|—–-]*$/u, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (t && t.length > 3) return t.slice(0, 140);
-  const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, " ")?.trim();
-  return (h1 || fallbackUrl).slice(0, 140);
+/** Слово, которым анкор может начинаться и заканчиваться: длинная основа или аббревиатура, не общее и не сквозное */
+function strongContent(word: string, siteWide: Set<string>): boolean {
+  if (ACRONYM_RX.test(word)) return !TOPIC_STOP.has(word) && !siteWide.has(word);
+  const s = stem(word.toLowerCase().replace(/ё/g, "е"));
+  return s.length >= 5 && !TOPIC_STOP.has(s) && !siteWide.has(s);
 }
 
-/** Кандидаты анкоров: словосочетания 2–4 слова из заголовка цели,
- *  которые ДОСЛОВНО встречаются в тексте донора (регистронезависимо). */
-function anchorCandidates(targetTitle: string, donorBody: string): string[] {
-  const words = targetTitle
-    .toLowerCase()
-    .split(/[^a-zа-яё0-9]+/i)
-    .filter((w) => w.length >= 4);
-  const phrases: string[] = [];
-  for (let n = 4; n >= 2; n--) {
-    for (let i = 0; i + n <= words.length; i++) {
-      phrases.push(words.slice(i, i + n).join(" "));
+/** Словосочетания 2–5 слов из title и H1 цели: начинаются и заканчиваются тема-словом, не общие («подробнее»).
+ *  Подзаголовки цели источником не служат: фраза из них говорит о части страницы, а не о ней самой. */
+function anchorCandidates(target: Page, siteWide: Set<string>): string[] {
+  const sources = [cleanTitle(target.title), target.title.split(/[:|—–]/)[0], target.h1].filter(Boolean);
+  const seen = new Set<string>();
+  const out: { phrase: string; topics: number; len: number }[] = [];
+  for (const src of sources) {
+    const words = src
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+      .filter((w) => /\p{L}|\p{N}/u.test(w));
+    for (let n = 5; n >= 2; n--) {
+      for (let i = 0; i + n <= words.length; i++) {
+        const phrase = words.slice(i, i + n).join(" ");
+        if (seen.has(phrase.toLowerCase())) continue;
+        seen.add(phrase.toLowerCase());
+        if (!strongContent(words[i], siteWide) || !strongContent(words[i + n - 1], siteWide)) continue;
+        const topics = [...topicWords(phrase)].filter((w) => strongWord(w) && !siteWide.has(w)).length;
+        if (!topics || GENERIC_ANCHOR_RX.test(phrase) || /^\d/.test(phrase)) continue;
+        out.push({ phrase, topics, len: n });
+      }
     }
   }
-  const lower = " " + donorBody.toLowerCase().replace(/\s+/g, " ") + " ";
-  return phrases.filter((ph) => lower.includes(" " + ph + " "));
+  return out.sort((a, b) => b.topics - a.topics || Math.abs(a.len - 3) - Math.abs(b.len - 3) || a.len - b.len).map((x) => x.phrase);
 }
 
-export async function buildLinkCampaign(
-  rawSite: string,
-  opts: { maxPages?: number; focusTargets?: string[] } = {},
-): Promise<LinkCampaign | { error: string }> {
-  const audit = await auditInternalLinks(rawSite, opts);
-  if ("error" in audit) return audit;
+/** Предложение, в которое попадает найденное словосочетание */
+function sentenceAround(text: string, index: number, length: number): string {
+  let start = index;
+  let steps = 0;
+  while (start > 0 && !/[.!?…]\s/.test(text.slice(start - 1, start + 1)) && steps++ < 220) start--;
+  let end = index + length;
+  steps = 0;
+  while (end < text.length && !/[.!?…](?:\s|$)/.test(text.slice(end, end + 2)) && steps++ < 220) end++;
+  return text.slice(start, end).trim().slice(0, 260);
+}
 
-  let origin: string;
-  try {
-    origin = new URL(rawSite.trim().match(/^https?:\/\//i) ? rawSite.trim() : `https://${rawSite.trim()}`).origin;
-  } catch {
-    return { error: "Некорректный адрес сайта" };
-  }
-
-  const sitemap = await fetchText(`${origin}/sitemap.xml`);
-  const urls = sitemap
-    ? [...sitemap.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)]
-        .map((m) => normalizeUrl(m[1].trim(), origin))
-        .filter((u): u is string => Boolean(u) && u!.startsWith(origin))
-    : [origin + "/"];
-  const unique = [...new Set(urls)].slice(0, Math.min(Math.max(opts.maxPages ?? 40, 5), 100));
-
-  const fetched = await pool(unique, 6, async (pageUrl) => ({
-    url: pageUrl,
-    html: await fetchText(pageUrl),
-  }));
-  const pages = fetched.filter((p): p is { url: string; html: string } => Boolean(p.html));
-  if (pages.length < 2) return { error: "Нужно минимум 2 читаемые страницы для кампании" };
-
-  const titleByPage = new Map(pages.map((p) => [p.url, titleOf(p.html, p.url)]));
-  const bodyByPage = new Map(pages.map((p) => [p.url, bodyText(p.html)]));
-
-  // граф существующих контекстных ссылок
-  const edges: InternalLinkEdge[] = [];
-  for (const page of pages) {
-    const seen = new Set<string>();
-    for (const l of extractLinks(page.html, page.url).filter((x) => x.to.startsWith(origin))) {
-      if (seen.has(l.to)) continue;
-      seen.add(l.to);
-      edges.push({ from: page.url, to: l.to, anchor: l.anchor });
-    }
-  }
-  const perTarget = new Map<string, number>();
-  for (const e of edges) perTarget.set(e.to, (perTarget.get(e.to) || 0) + 1);
-  const navThreshold = Math.max(2, Math.ceil(pages.length * 0.8));
-  const navigation = new Set<string>([...perTarget.entries()].filter(([, c]) => c >= navThreshold).map(([u]) => u));
-  const contextual = edges.filter((e) => !navigation.has(e.to) && e.from !== e.to);
-  const incoming = new Map<string, number>();
-  const linkedFrom = new Map<string, Set<string>>();
-  for (const e of contextual) {
-    incoming.set(e.to, (incoming.get(e.to) || 0) + 1);
-    if (!linkedFrom.has(e.to)) linkedFrom.set(e.to, new Set());
-    linkedFrom.get(e.to)!.add(e.from);
-  }
-  const outgoingByPage = new Map<string, number>();
-  for (const e of contextual) outgoingByPage.set(e.from, (outgoingByPage.get(e.from) || 0) + 1);
-
-  // Цели (скилл: приоритет владельца → сироты → недосвязанные)
-  const scanned = new Set(pages.map((p) => p.url));
-  const orphanList = [...scanned].filter((u) => !incoming.has(u));
-  const focus = (opts.focusTargets || []).map((t) => normalizeUrl(t, origin)).filter(Boolean) as string[];
-  const targetQueue = [
-    ...focus.filter((t) => scanned.has(t)),
-    ...orphanList.filter((u) => !focus.includes(u)),
-    ...[...incoming.entries()].filter(([, n]) => n <= 1).map(([u]) => u).filter((u) => !orphanList.includes(u) && !focus.includes(u)),
-  ].slice(0, 20);
+export function campaignFromCrawl(crawl: Crawl, focusTargets: string[] = []): LinkCampaign {
+  const pages = crawl.pages;
+  const audit = auditFromCrawl(crawl);
+  const { incoming, linkedFrom } = graphOf(crawl);
+  const topicByPage = new Map(pages.map((p) => [p.url, topicOf(p, true)]));
+  const siteWide = siteWideWords(pages, topicByPage);
+  const byUrl = new Map(pages.map((p) => [p.url, p]));
+  const focus = focusTargets.map((t) => normalizeUrl(t, crawl.origin)).filter((t): t is string => Boolean(t) && byUrl.has(t!));
+  const orphanList = audit.orphans;
+  const lowList = audit.lowIncoming.map((x) => x.url);
+  const listOrphans = pages.filter((p) => p.kind === "list" && !incoming.has(p.url) && !isRoot(p.url)).map((p) => p.url);
+  const targetQueue = [...new Set([...focus, ...orphanList, ...lowList, ...listOrphans])].slice(0, 20);
 
   const links: CampaignLink[] = [];
   const rejected: { target: string; reason: string }[] = [];
-  const perDonorCount = new Map<string, number>();
-  const perTargetCount = new Map<string, number>();
+  const perDonor = new Map<string, number>();
+  const perTarget = new Map<string, number>();
   const anchorUsage = new Map<string, number>();
 
-  for (const target of targetQueue) {
-    if ((perTargetCount.get(target) || 0) >= 3) continue;
-    const targetTitle = titleByPage.get(target) || target;
-    const section = target.replace(origin, "").split("/").filter(Boolean)[0] || "";
-
-    const donors = pages
-      .map((p) => p.url)
-      .filter((u) => u !== target)
-      .filter((u) => !linkedFrom.get(target)?.has(u))
-      .filter((u) => (perDonorCount.get(u) || 0) < 3)
-      .sort((a, b) => {
-        const sa = (a.replace(origin, "").split("/").filter(Boolean)[0] || "") === section ? 1 : 0;
-        const sb = (b.replace(origin, "").split("/").filter(Boolean)[0] || "") === section ? 1 : 0;
-        if (sa !== sb) return sb - sa;
-        return (outgoingByPage.get(b) || 0) - (outgoingByPage.get(a) || 0);
-      });
-
+  for (const targetUrl of targetQueue) {
+    const target = byUrl.get(targetUrl)!;
+    if ((perTarget.get(targetUrl) || 0) >= 3) continue;
+    const targetWords = topicOf(target, false);
+    const section = sectionOf(targetUrl);
+    const alreadyLinked = linkedFrom.get(targetUrl) || new Set<string>();
+    const topicDonors = relevantDonors(pages, target, targetWords, topicByPage, new Set(), siteWide);
+    const allLinked = topicDonors.length > 0 && topicDonors.every((d) => alreadyLinked.has(d.page.url));
+    const donors = topicDonors
+      .filter((d) => !alreadyLinked.has(d.page.url))
+      .sort(
+        (a, b) =>
+          b.overlap.length / Math.max(1, targetWords.size) - a.overlap.length / Math.max(1, targetWords.size) ||
+          Number(sectionOf(b.page.url) === section) - Number(sectionOf(a.page.url) === section) ||
+          (perDonor.get(a.page.url) || 0) - (perDonor.get(b.page.url) || 0)
+      );
     let placed = 0;
-    for (const donor of donors) {
-      if (placed >= 3 || (perTargetCount.get(target) || 0) >= 3) break;
-      if ((perDonorCount.get(donor) || 0) >= 3) continue;
-      const anchor = anchorCandidates(targetTitle, bodyByPage.get(donor) || "")
-        .find((ph) => (anchorUsage.get(ph) || 0) < 2);
-      if (!anchor) continue;
-      const donorSection = donor.replace(origin, "").split("/").filter(Boolean)[0] || "";
-      links.push({
-        donor,
-        anchor,
-        target,
-        targetTitle,
-        reason: incoming.has(target)
-          ? `входящих: ${incoming.get(target) || 0}${donorSection === section ? ", донор из того же раздела" : ""}`
-          : `сирота${donorSection === section ? ", донор из того же раздела" : ""}`,
-      });
-      perDonorCount.set(donor, (perDonorCount.get(donor) || 0) + 1);
-      perTargetCount.set(target, (perTargetCount.get(target) || 0) + 1);
-      anchorUsage.set(anchor, (anchorUsage.get(anchor) || 0) + 1);
-      placed++;
+    let anchorBusy = false;
+    let donorBusy = false;
+    const candidates = anchorCandidates(target, siteWide);
+    for (const { page: donor, overlap } of donors) {
+      if (placed >= 3 || (perTarget.get(targetUrl) || 0) >= 3) break;
+      if ((perDonor.get(donor.url) || 0) >= 3) {
+        donorBusy = true;
+        continue;
+      }
+      for (const phrase of candidates) {
+        if ((anchorUsage.get(phrase.toLowerCase()) || 0) >= 2) {
+          anchorBusy = true;
+          continue;
+        }
+        const rx = phraseRx(phrase);
+        const m = donor.bodyNoLinks.match(rx);
+        if (!m) continue;
+        anchorUsage.set(phrase.toLowerCase(), (anchorUsage.get(phrase.toLowerCase()) || 0) + 1);
+        links.push({
+          donor: donor.url,
+          anchor: m[0].replace(/\s+/g, " "),
+          target: targetUrl,
+          targetTitle: cleanTitle(target.title) || targetUrl,
+          reason: `${incoming.has(targetUrl) ? `входящих из текста: ${incoming.get(targetUrl)}` : "сирота"}; общие слова: ${overlap.slice(0, 3).map((w) => `«${w}»`).join(", ")}${sectionOf(donor.url) === section ? "; тот же раздел" : ""}`,
+          context: sentenceAround(donor.bodyNoLinks, m.index ?? 0, m[0].length),
+          overlap,
+        });
+        perDonor.set(donor.url, (perDonor.get(donor.url) || 0) + 1);
+        perTarget.set(targetUrl, (perTarget.get(targetUrl) || 0) + 1);
+        placed++;
+        break;
+      }
     }
-    if (placed === 0) {
+    if (!placed) {
       rejected.push({
-        target,
-        reason: incoming.has(target)
-          ? "не нашлось донора с дословным анкором из текста (гейт валидации)"
-          : "сирота без совпадений фраз в текстах доноров",
+        target: targetUrl,
+        reason:
+          donors.length === 0
+            ? allLinked
+              ? "текстовые страницы той же темы уже ссылаются на цель из текста"
+              : "нет текстовых страниц той же темы"
+            : donorBusy && !anchorBusy
+              ? "у тематических доноров уже по три ссылки в этой кампании"
+              : anchorBusy
+                ? "подходящие анкоры уже использованы дважды, остальных словосочетаний из заголовка цели в текстах доноров нет"
+                : "на тематических страницах нет дословных словосочетаний из заголовка цели вне существующих ссылок",
       });
     }
   }
 
   return {
-    site: origin,
+    site: crawl.origin,
     targetsConsidered: targetQueue.length,
     links,
     rejected,
     anchorsUsed: [...anchorUsage.entries()].map(([anchor, count]) => ({ anchor, count })),
+    notes: crawl.notes,
   };
+}
+
+export async function buildLinkCampaign(
+  rawSite: string,
+  opts: CrawlOptions = {}
+): Promise<(LinkCampaign & { audit: InternalLinksAudit }) | { error: string }> {
+  const crawl = await crawlSite(rawSite, opts);
+  if ("error" in crawl) return crawl;
+  return { ...campaignFromCrawl(crawl, opts.focusTargets), audit: auditFromCrawl(crawl) };
 }

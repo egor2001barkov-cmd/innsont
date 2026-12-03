@@ -7,8 +7,10 @@ export const maxDuration = 60;
 
 /**
  * POST /api/v1/internal-links { url, maxPages? }
- * Аудит внутренней перелинковки: граф контекстных ссылок, сироты, анкоры,
- * кандидаты на усиление. maxPages — 5..100, по умолчанию 40.
+ * Аудит внутренней перелинковки: граф контекстных ссылок (навигация — только шапка,
+ * подвал и меню), сироты, анкоры, доноры той же темы для сирот.
+ * Адреса берутся из карты сайта; maxPages — 5..300, по умолчанию 60; при превышении
+ * адреса выбираются равномерно по всей карте.
  */
 export async function POST(req: Request) {
   const guard = apiGuard(req);
@@ -26,8 +28,8 @@ export async function POST(req: Request) {
   const url = typeof body.url === "string" ? body.url.trim() : "";
   if (!url) return jsonError(400, "bad_request", "Передайте url сайта: { \"url\": \"https://insont.ru\" }");
 
-  const maxPages = Number(body.maxPages) || 40;
-  const result = await auditInternalLinks(url, { maxPages });
+  const maxPages = Math.min(Math.max(Number(body.maxPages) || 60, 5), 300);
+  const result = await auditInternalLinks(url, { maxPages, timeBudgetMs: 45_000 });
   if ("error" in result) return jsonError(422, "audit_failed", result.error);
 
   return jsonOk(result, spendApi(guard.ctx));

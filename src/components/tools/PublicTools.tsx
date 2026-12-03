@@ -485,3 +485,101 @@ export function CannibalismSitemapTool() {
     </div>
   );
 }
+
+// ─── Аудит перелинковки ──────────────────────────────────────────────────────
+type InternalLinksReport = {
+  score: number;
+  pagesScanned: number;
+  pagesFoundInSitemap: number;
+  contentPages: number;
+  listPages: number;
+  servicePages: number;
+  contextualLinks: number;
+  navigationLinks: number;
+  navPages: number;
+  genericAnchors: number;
+  orphans: string[];
+  lowIncoming: { url: string; incoming: number }[];
+  suggestions: { target: string; donor: string; reason: string; overlap: string[] }[];
+  listsWithoutTextLinks: number;
+  notes: string[];
+};
+
+const shortUrl = (u: string) => u.replace(/^https?:\/\/[^/]+/, "") || "/";
+
+export function InternalLinksTool() {
+  const [url, setUrl] = useState("");
+  const { busy, err, data, run } = useRun<InternalLinksReport>();
+  const r = data;
+  return (
+    <div className="card p-6 md:p-8">
+      <p className="mb-3 text-sm text-muted">
+        Введите адрес сайта — прочитаем карту сайта (адрес из robots.txt или /sitemap.xml), откроем до 40 страниц, равномерно по всей карте, и разделим ссылки: навигационные (шапка, подвал, меню) отдельно, из текста отдельно.
+      </p>
+      <UrlForm value={url} setValue={setUrl} busy={busy} placeholder="https://example.ru" button="Проверить перелинковку" onSubmit={() => void run("/api/tools/perelinkovka", { siteUrl: url })} />
+      <Err err={err} />
+      {r && (
+        <div className="mt-6 space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[
+              { v: `${r.score}/100`, k: "оценка структуры", tone: r.score >= 80 ? "text-green-600" : r.score >= 50 ? "text-amber-600" : "text-red-600" },
+              { v: r.pagesFoundInSitemap ? `${r.pagesScanned} из ${r.pagesFoundInSitemap}` : String(r.pagesScanned), k: "страниц открыто", tone: "" },
+              { v: String(r.contextualLinks), k: "ссылок из текста", tone: "" },
+              { v: String(r.orphans.length), k: "страниц без ссылок из текста", tone: r.orphans.length ? "text-red-600" : "text-green-600" },
+            ].map((x) => (
+              <div key={x.k} className="rounded-xl bg-bg p-4 text-center">
+                <div className={`text-2xl font-bold ${x.tone}`}>{x.v}</div>
+                <div className="text-xs text-muted">{x.k}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[13px] leading-relaxed text-muted">
+            Текстовых страниц {r.contentPages}, разделов и подборок {r.listPages}, служебных {r.servicePages}. Навигационных ссылок {r.navigationLinks}, из текста {r.contextualLinks}
+            {r.genericAnchors > 0 && `, общих анкоров вроде «подробнее» — ${r.genericAnchors}`}.
+            {r.listsWithoutTextLinks > 0 && ` Разделов без единой ссылки из текста: ${r.listsWithoutTextLinks}.`}
+          </p>
+          {r.notes.length > 0 && <p className="text-[12.5px] leading-relaxed text-muted">{r.notes.join(" · ")}</p>}
+          {r.orphans.length === 0 && (
+            <div className="rounded-xl bg-green-50 p-4 text-center text-sm text-green-700">Среди открытых страниц нет текстовых страниц без ссылки из текста.</div>
+          )}
+          {r.suggestions.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-line">
+              {r.suggestions.map((s) => (
+                <div key={s.target} className="border-b border-line p-3 last:border-b-0">
+                  <a href={s.target} target="_blank" rel="noopener nofollow" className="block rounded bg-bg px-2 py-1 text-sm hover:underline">
+                    <span className="font-mono text-[11px] text-muted">{shortUrl(s.target)}</span>
+                  </a>
+                  <p className="mt-1 text-xs text-muted">
+                    {s.donor ? (
+                      <>
+                        Донор той же темы:{" "}
+                        <a href={s.donor} target="_blank" rel="noopener nofollow" className="font-mono text-orange hover:underline">
+                          {shortUrl(s.donor)}
+                        </a>
+                        . {s.reason}
+                      </>
+                    ) : (
+                      s.reason
+                    )}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+          {r.lowIncoming.length > 0 && (
+            <div>
+              <div className="mb-1 text-sm font-medium">Одна ссылка из текста</div>
+              <div className="flex flex-wrap gap-2">
+                {r.lowIncoming.slice(0, 20).map((t) => (
+                  <a key={t.url} href={t.url} target="_blank" rel="noopener nofollow" className="rounded bg-bg px-2 py-1 font-mono text-[12px] text-ink hover:underline">
+                    {shortUrl(t.url)}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

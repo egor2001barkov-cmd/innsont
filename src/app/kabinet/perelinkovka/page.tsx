@@ -5,35 +5,55 @@ import { useWorkspace } from "@/components/kabinet/useWorkspace";
 import { saveSession, type Session } from "@/lib/session";
 
 type Audit = {
-  mode: "audit";
+  mode?: "audit";
   site: string;
   score: number;
   pagesScanned: number;
   pagesFoundInSitemap: number;
+  contentPages: number;
+  listPages: number;
+  servicePages: number;
   contextualLinks: number;
   navigationLinks: number;
+  navPages: number;
+  genericAnchors: number;
   orphans: string[];
   lowIncoming: { url: string; incoming: number }[];
   topTargets: { url: string; incoming: number }[];
   anchors: { anchor: string; count: number }[];
-  suggestions: { target: string; donor: string; reason: string }[];
+  suggestions: { target: string; donor: string; reason: string; overlap: string[] }[];
+  listsWithoutTextLinks: number;
   notes: string[];
 };
 
+type CampaignLink = {
+  donor: string;
+  anchor: string;
+  target: string;
+  targetTitle: string;
+  reason: string;
+  context: string;
+  overlap: string[];
+};
+
 type Campaign = {
-  mode: "campaign";
+  mode?: "campaign";
   site: string;
   targetsConsidered: number;
-  links: { donor: string; anchor: string; target: string; targetTitle: string; reason: string }[];
+  links: CampaignLink[];
   rejected: { target: string; reason: string }[];
   anchorsUsed: { anchor: string; count: number }[];
+  notes: string[];
+  audit: Audit;
 };
 
 type Report = Audit | Campaign;
 
+const PAGE_OPTIONS = [50, 100, 150, 300, 600, 1000];
+
 export default function PerelinkovkaPage() {
   const { session, setSession, project, ready } = useWorkspace();
-  const [maxPages, setMaxPages] = useState(40);
+  const [maxPages, setMaxPages] = useState(150);
   const [busy, setBusy] = useState<"audit" | "campaign" | "">("");
   const [err, setErr] = useState("");
   const [report, setReport] = useState<Report | null>(null);
@@ -70,15 +90,19 @@ export default function PerelinkovkaPage() {
       `# План перелинковки — ${report.site} (${new Date().toISOString().slice(0, 10)})`,
       `Целей рассмотрено: ${report.targetsConsidered} · ссылок в плане: ${report.links.length}`,
       "",
-      "| Донор | Анкор (дословный) | Цель | Почему |",
-      "| --- | --- | --- | --- |",
+      "| Донор | Анкор (дословный) | Цель | Предложение донора | Почему |",
+      "| --- | --- | --- | --- | --- |",
       ...report.links.map(
-        (l) => `| ${l.donor} | ${l.anchor} | ${l.target} | ${l.reason} |`
+        (l) => `| ${l.donor} | ${l.anchor} | ${l.target} | ${l.context.replace(/\|/g, "/")} | ${l.reason} |`
       ),
       "",
       ...(report.rejected.length
         ? ["## Отклонено гейтом", "", ...report.rejected.map((r) => `- ${r.target}: ${r.reason}`)]
         : []),
+      "",
+      "## Как обходили сайт",
+      "",
+      ...report.notes.map((n) => `- ${n}`),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/markdown" });
     const a = document.createElement("a");
@@ -88,22 +112,26 @@ export default function PerelinkovkaPage() {
   }
 
   const short = (u: string) => u.replace(/^https?:\/\/[^/]+/, "") || "/";
+  const audit = report?.mode === "campaign" ? report.audit : report?.mode === "audit" ? report : null;
+  const scoreColor = (s: number) => (s >= 80 ? "text-[#15803d]" : s >= 50 ? "text-[#b45309]" : "text-[#b91c1c]");
 
   return (
     <div className="mx-auto max-w-5xl">
-      <p className="max-w-xl text-sm text-[#6b7280]">
-        Анализ внутренней перелинковки по методике скилла: контекстные ссылки отдельно от навигации,
-        сироты, оценка структуры и план ссылок с анкорами из текста донора.
+      <p className="max-w-2xl text-sm text-[#6b7280]">
+        Обходит карту сайта целиком и делит ссылки на навигационные (шапка, подвал, меню) и ссылки из текста.
+        Сироты — текстовые страницы без ссылок из текста; для них подбирается донор той же темы.
+        Политика, контакты и корзина сиротами не считаются.
       </p>
 
       <div className="ws-card mt-3 flex flex-wrap items-center gap-3 p-4 text-[13px]">
         <label className="flex items-center gap-2 font-medium">
-          Страниц:
+          Страниц из карты сайта:
           <select className="ws-input w-auto py-1" value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))}>
-            <option value={20}>20 (быстро)</option>
-            <option value={40}>40</option>
-            <option value={80}>80 (подробно)</option>
-            <option value={100}>100</option>
+            {PAGE_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                {n === 150 ? "150 (по умолчанию)" : n === 1000 ? "1000 (всё, дольше)" : n}
+              </option>
+            ))}
           </select>
         </label>
         <span className="truncate text-[12px] text-[#9ca3af]">{project.url}</span>
@@ -111,7 +139,7 @@ export default function PerelinkovkaPage() {
         <div className="ml-auto flex gap-2">
           <button className="ws-btn ws-btn-outline" onClick={() => void run("audit")} disabled={Boolean(busy)}>
             {busy === "audit" ? (
-              <span className="flex items-center gap-2"><span className="ws-spinner ws-spinner-dark" /> Обходим…</span>
+              <span className="flex items-center gap-2"><span className="ws-spinner ws-spinner-dark" /> Обходим сайт…</span>
             ) : (
               "Анализ"
             )}
@@ -126,34 +154,72 @@ export default function PerelinkovkaPage() {
         </div>
       </div>
 
-      {report?.mode === "audit" && (
+      {audit && (
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-4">
             {[
-              { k: "Скор структуры", v: `${report.score}/100` },
-              { k: "Страниц проверено", v: report.pagesScanned },
-              { k: "Контекстных ссылок", v: report.contextualLinks },
-              { k: "Сирот", v: report.orphans.length },
+              { k: "Скор структуры", v: `${audit.score}/100` },
+              { k: "Страниц открыто", v: audit.pagesFoundInSitemap ? `${audit.pagesScanned} из ${audit.pagesFoundInSitemap}` : audit.pagesScanned },
+              { k: "Ссылок из текста", v: audit.contextualLinks },
+              { k: "Сирот", v: audit.orphans.length },
             ].map((x) => (
               <div key={x.k} className="ws-card p-4 text-center">
-                <div className={`text-[30px] font-bold ${x.k.includes("Скор") ? (report.score >= 80 ? "text-[#15803d]" : report.score >= 50 ? "text-[#b45309]" : "text-[#b91c1c]") : ""}`}>{x.v}</div>
+                <div className={`text-[26px] font-bold ${x.k.includes("Скор") ? scoreColor(audit.score) : ""}`}>{x.v}</div>
                 <div className="text-[12px] text-[#6b7280]">{x.k}</div>
               </div>
             ))}
           </div>
+          <p className="mt-2 text-[12.5px] text-[#6b7280]">
+            Из открытых страниц: текстовых {audit.contentPages}, разделов и подборок {audit.listPages}, служебных {audit.servicePages}.
+            Навигационных ссылок {audit.navigationLinks}, шапка или подвал распознаны на {audit.navPages} страницах.
+            {audit.genericAnchors > 0 && ` Общих анкоров («подробнее», «далее»): ${audit.genericAnchors}.`}
+            {audit.listsWithoutTextLinks > 0 && ` Разделов без единой ссылки из текста: ${audit.listsWithoutTextLinks}.`}
+          </p>
 
-          {report.notes.length > 0 && (
-            <p className="mt-3 text-[12.5px] text-[#9ca3af]">{report.notes.join(" · ")}</p>
+          {audit.notes.length > 0 && (
+            <p className="mt-2 text-[12.5px] text-[#9ca3af]">{audit.notes.join(" · ")}</p>
+          )}
+        </>
+      )}
+
+      {report?.mode === "audit" && (
+        <>
+          {report.suggestions.length > 0 && (
+            <div className="ws-card mt-4 overflow-x-auto">
+              <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Сироты: откуда добавить ссылку из текста</div>
+              <table className="ws-table">
+                <thead>
+                  <tr>
+                    <th>Страница без ссылок из текста</th>
+                    <th>Донор той же темы</th>
+                    <th>Почему</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.suggestions.map((s) => (
+                    <tr key={s.target}>
+                      <td className="max-w-[220px] truncate" title={s.target}>
+                        <a href={s.target} target="_blank" rel="noreferrer" className="text-[#ea580c] hover:underline">{short(s.target)}</a>
+                      </td>
+                      <td className="max-w-[220px] truncate" title={s.donor}>
+                        {s.donor ? <a href={s.donor} target="_blank" rel="noreferrer" className="hover:underline">{short(s.donor)}</a> : "—"}
+                      </td>
+                      <td className="text-[12.5px] text-[#6b7280]">{s.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
-            {report.orphans.length > 0 && (
+            {report.lowIncoming.length > 0 && (
               <div className="ws-card overflow-hidden">
-                <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Сироты ({report.orphans.length})</div>
+                <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Одна ссылка из текста ({report.lowIncoming.length})</div>
                 <ul className="max-h-64 divide-y divide-[#f3f4f6] overflow-y-auto">
-                  {report.orphans.map((u) => (
-                    <li key={u} className="flex items-center gap-2 px-3 py-2 text-[13px]">
-                      <a href={u} target="_blank" rel="noreferrer" className="truncate text-[#ea580c] hover:underline">{short(u)}</a>
+                  {report.lowIncoming.map((t) => (
+                    <li key={t.url} className="px-3 py-2 text-[13px]">
+                      <a href={t.url} target="_blank" rel="noreferrer" className="truncate text-[#ea580c] hover:underline">{short(t.url)}</a>
                     </li>
                   ))}
                 </ul>
@@ -161,7 +227,7 @@ export default function PerelinkovkaPage() {
             )}
             {report.topTargets.length > 0 && (
               <div className="ws-card overflow-hidden">
-                <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Топ входящих ссылок</div>
+                <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Больше всего ссылок из текста</div>
                 <ul className="max-h-64 divide-y divide-[#f3f4f6] overflow-y-auto">
                   {report.topTargets.map((t) => (
                     <li key={t.url} className="flex items-center gap-2 px-3 py-2 text-[13px]">
@@ -173,6 +239,19 @@ export default function PerelinkovkaPage() {
               </div>
             )}
           </div>
+
+          {report.anchors.length > 0 && (
+            <div className="ws-card mt-4 overflow-hidden">
+              <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Частые анкоры ссылок из текста</div>
+              <div className="flex flex-wrap gap-2 p-3">
+                {report.anchors.slice(0, 20).map((a) => (
+                  <span key={a.anchor} className="rounded bg-[#f3f4f6] px-2 py-1 text-[12px] text-[#374151]">
+                    {a.anchor || <i className="text-[#9ca3af]">без текста</i>} <b className="text-[#9ca3af]">×{a.count}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -184,6 +263,10 @@ export default function PerelinkovkaPage() {
             </span>
             <button className="ws-btn ws-btn-outline py-1 text-[12px] ml-auto" onClick={exportPlan}>Экспорт .md</button>
           </div>
+          <p className="mt-1 text-[12.5px] text-[#9ca3af]">
+            Анкор — дословные слова из текста донора, совпадающие со словами заголовка цели. Прочитайте предложение
+            до вставки: ссылка должна быть полезна читателю донора, иначе не ставьте.
+          </p>
 
           {report.links.length > 0 && (
             <div className="ws-card mt-3 overflow-x-auto">
@@ -192,6 +275,7 @@ export default function PerelinkovkaPage() {
                   <tr>
                     <th>Донор</th>
                     <th>Анкор (дословный из текста)</th>
+                    <th>Предложение донора</th>
                     <th>Цель</th>
                     <th>Почему</th>
                     <th></th>
@@ -200,7 +284,7 @@ export default function PerelinkovkaPage() {
                 <tbody>
                   {report.links.map((l, i) => (
                     <tr key={i}>
-                      <td className="max-w-[180px] truncate" title={l.donor}>{short(l.donor)}</td>
+                      <td className="max-w-[160px] truncate" title={l.donor}>{short(l.donor)}</td>
                       <td>
                         <button
                           className="rounded bg-[#f3f0ff] px-1.5 py-0.5 font-mono text-[12px] text-[#7c3aed] hover:bg-[#ece5ff]"
@@ -210,10 +294,11 @@ export default function PerelinkovkaPage() {
                           {l.anchor} ⧉
                         </button>
                       </td>
-                      <td className="max-w-[180px] truncate" title={l.targetTitle}>
+                      <td className="max-w-[320px] text-[12.5px] text-[#374151]">{l.context}</td>
+                      <td className="max-w-[160px] truncate" title={l.targetTitle}>
                         <a href={l.target} target="_blank" rel="noreferrer" className="text-[#ea580c] hover:underline">{short(l.target)}</a>
                       </td>
-                      <td className="text-[12.5px] text-[#6b7280]">{l.reason}</td>
+                      <td className="max-w-[180px] text-[12.5px] text-[#6b7280]">{l.reason}</td>
                       <td>
                         <button
                           className="text-[12px] text-[#6b7280] underline hover:text-[#ea580c]"
@@ -234,7 +319,7 @@ export default function PerelinkovkaPage() {
             <div className="ws-card mt-3 p-4 text-[12.5px] text-[#6b7280]">
               <b>Отклонено гейтом валидации:</b>
               <ul className="mt-1 list-disc pl-5">
-                {report.rejected.slice(0, 8).map((r, i) => (
+                {report.rejected.map((r, i) => (
                   <li key={i}>{short(r.target)} — {r.reason}</li>
                 ))}
               </ul>
@@ -242,8 +327,8 @@ export default function PerelinkovkaPage() {
           )}
 
           <p className="mt-3 text-[12.5px] text-[#9ca3af]">
-            Внедряйте по правилам скилла: обёртка существующего текста в ссылку (вёрстку не менять),
-            после вставки — повторный анализ для сверки. Кнопка «md-ссылку» копирует готовый фрагмент для CMS.
+            Внедряйте по правилам: обёртка существующего текста в ссылку, вёрстку не менять, после вставки —
+            повторный анализ. Кнопка «md-ссылку» копирует готовый фрагмент для CMS.
           </p>
         </>
       )}

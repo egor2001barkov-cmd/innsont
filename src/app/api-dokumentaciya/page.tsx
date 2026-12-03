@@ -11,8 +11,8 @@ const ENDPOINTS = [
   {
     method: "POST",
     path: "/api/v1/internal-links",
-    what: "Граф внутренних ссылок, сироты, распределение анкоров, кандидаты на усиление",
-    body: '{ "url": "https://example.ru", "maxPages": 40 }',
+    what: "Граф внутренних ссылок (навигация — только шапка, подвал и меню), сироты, анкоры, доноры той же темы",
+    body: '{ "url": "https://example.ru", "maxPages": 60 }',
   },
   {
     method: "POST",

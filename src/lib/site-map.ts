@@ -181,6 +181,7 @@ export const SITE_SECTIONS: SiteSection[] = [
       { href: "/instrumenty/proverka-robots-txt", name: "Проверка robots.txt" },
       { href: "/instrumenty/redirekty", name: "Проверка редиректов" },
       { href: "/instrumenty/kanibalizatsiya", name: "Проверка каннибализации" },
+      { href: "/instrumenty/perelinkovka", name: "Аудит перелинковки" },
       { href: "/instrumenty/indexnow", name: "Отправка в IndexNow" },
       { href: "/instrumenty/llms-txt", name: "Генератор llms.txt" },
       { href: "/instrumenty/proverka-krawlerov", name: "Проверка обхода" },
