@@ -29,7 +29,7 @@ export default function Page() {
           { href: "/resheniya/kliniki", title: "Клиники" },
           { href: "/seo/moskva", title: "SEO в Москве" },
           { href: "/pochemu-insont", title: "Зачем один кабинет" },
-          { href: "/registratsiya", title: "5 запросов бесплатно" },
+          { href: "/registratsiya", title: "3 статьи и 10 аудитов бесплатно" },
         ]}
       />
     </div>

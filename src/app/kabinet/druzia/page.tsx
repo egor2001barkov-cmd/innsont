@@ -42,12 +42,12 @@ export default function FriendsPage() {
   const link = referralLink(session.refCode);
   const extra = Math.round((bonusMultiplier(session.referralCount) - 1) * 100);
   const confirmed = invites.filter((i) => i.confirmed).length;
-  const inviteMessage = `Пользуюсь INSONT — продвижение в Яндексе и Google + готовые SEO-статьи в кабинете. Регистрируйся по ссылке, мне за это поднимают лимиты тарифа, тебе — 5 бесплатных запросов: ${link}`;
+  const inviteMessage = `Пользуюсь INSONT — продвижение в Яндексе и Google + готовые SEO-статьи в кабинете. Регистрируйся по ссылке: мне за это поднимают лимиты тарифа, тебе — бесплатный доступ без карты (3 статьи и 10 аудитов в месяц): ${link}`;
 
   return (
     <div className="mx-auto max-w-2xl">
       <p className="text-sm text-[#6b7280]">
-        Друг регистрируется по вашей ссылке и создаёт аккаунт — ваши лимиты растут на 20% за
+        Друг регистрируется по вашей ссылке и создаёт аккаунт — лимиты вашего оплаченного тарифа растут на 20% за
         каждого подтверждённого. До 8 друзей. Считаются только реальные регистрации.
       </p>
 

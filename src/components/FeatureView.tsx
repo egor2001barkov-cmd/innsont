@@ -49,7 +49,7 @@ export function FeatureView({ page }: { page: FeaturePage; section: string }) {
             Заказать демо
           </Link>
           <Link href="/registratsiya" className="btn-outline">
-            5 запросов бесплатно
+            3 статьи и 10 аудитов бесплатно
           </Link>
         </div>
         {extra && (

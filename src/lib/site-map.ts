@@ -14,7 +14,7 @@ export const SITE_SECTIONS: SiteSection[] = [
       { href: "/", name: "Главная", desc: "Продвижение в Яндексе, Google и нейросетях" },
       { href: "/tseny", name: "Тарифы", desc: "Старт, Базовый, Рост" },
       { href: "/demo", name: "Заказать демо" },
-      { href: "/registratsiya", name: "Регистрация — 5 запросов" },
+      { href: "/registratsiya", name: "Регистрация — бесплатный доступ" },
       { href: "/vhod", name: "Вход" },
       { href: "/karta-sayta", name: "Карта сайта" },
       { href: "/platforma/tsentr-deystviy", name: "Центр действий" },

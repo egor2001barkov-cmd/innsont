@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { clearSession, isDevAccount, loadSession, planForSession, saveSession, type Session } from "@/lib/session";
+import { clearSession, isDevAccount, loadSession, planForSession, saveSession, usageShort, type Session } from "@/lib/session";
 import { apiLogout, apiMe, migrateLocalContentOnce } from "@/lib/client-auth";
 import {
   hasOnboardedProject,
@@ -529,9 +529,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <li>
                 Раздел «Ключи»: Wordstat API (токен) + подсказки Яндекса + посадочные конкурентов по сфере.
               </li>
-              <li>Промпты тарифа: {session.promptsUsed} из {plan.limits.prompts} в этом месяце.</li>
+              <li>Лимиты на этот месяц: {usageShort(session)}.</li>
               <li>Проекты: {projects.length} из {plan.limits.projects}.</li>
-              <li>Центр действий есть только на «Росте».</li>
+              <li>
+                Исследователь брендов: DeepSeek и YandexGPT опрашиваются автоматически, ответы GigaChat, ChatGPT и
+                Алисы вставляются в таблицу вручную.
+              </li>
               <li>
                 Инфографика строится по выбранному проекту. Сайт и конкурентов задаёте сами.
               </li>

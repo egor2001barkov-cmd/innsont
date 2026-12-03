@@ -4,16 +4,7 @@ import { FEATURES } from "@/lib/features";
 import { SITE } from "@/lib/site";
 import { Breadcrumbs, CtaBand, JsonLd } from "@/components/SiteChrome";
 import { SeeAlso } from "@/components/SeeAlso";
-import {
-  CompareTable,
-  FeatureSplit,
-  MockCitations,
-  MockHeat,
-  MockPromptRanks,
-  MockShare,
-  StatStrip,
-  UseCase,
-} from "@/components/ExploreMocks";
+import { StatStrip } from "@/components/ExploreMocks";
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
@@ -25,21 +16,52 @@ export const metadata: Metadata = pageMetadata(page);
 
 const faqs = [
   {
-    q: "Можно прогнать чужой бренд?",
-    a: "Да. Это открытые ответы моделей, не кабинет конкурента. На Старте три прогона, на Базовом — двадцать. Хватает на питч или на совет директоров, не на ежедневный контроль.",
+    q: "Можно проверить чужой бренд?",
+    a: "Да. Укажите его название в поле бренда, добавьте своих конкурентов в список, и таблица покажет, кого модели называют на его фоне.",
   },
   {
-    q: "Почему не десять площадок и не миллиарды диалогов?",
-    a: "Потому что в России людям отвечают в основном GigaChat, Алиса, YandexGPT, ChatGPT и Gemini. Остальное красиво смотрится в американском лендинге. Мы не покупаем чужой кликстрим и не рисуем «2 млрд».",
+    q: "Почему автоматический замер не совпадает с тем, что отвечает ChatGPT или GigaChat?",
+    a: "DeepSeek и YandexGPT в кабинете отвечают без доступа к поиску, по своим знаниям. ChatGPT, GigaChat и Алиса у пользователя ходят в интернет и отвечают иначе. Поэтому их ответы вставляются вручную: так в таблице оказывается то, что видит клиент.",
   },
   {
-    q: "Чем это отличается от мониторинга видимости?",
-    a: "Исследователь — разовый взгляд на любой бренд, без настройки проекта. Мониторинг — ваши формулировки каждый день, с алертами и очередью работ. Сначала смотрим здесь, потом трекаем то, что реально всплыло.",
+    q: "Насколько стабильна цифра?",
+    a: "Ответ модели меняется даже на один и тот же вопрос, поэтому один ответ ничего не значит. Считается доля по серии из 10–30 вопросов, и сравнивать имеет смысл только ряды замеров, сделанных по одному списку вопросов.",
   },
   {
-    q: "Это белый метод?",
-    a: "Да. Читаем публичные ответы и выдачу. Ничего не накручиваем и ссылки не покупаем. Если модели вас не называют, чиним сайт и источники, а не «сигналы».",
+    q: "Это честный метод?",
+    a: "Да. Читаются ответы моделей, ничего не накручивается. Если вас не называют, работа идёт со страницами и фактами на сайте, а не с «сигналами».",
   },
+];
+
+const STEPS = [
+  {
+    icon: "doc",
+    title: "Бренд, сфера, конкуренты",
+    text: "Указываете, как вас называют, чем занимаетесь, город и два-три конкурента. Конкуренты нужны, чтобы видеть, кого модель называет вместо вас.",
+  },
+  {
+    icon: "chat",
+    title: "Список вопросов",
+    text: "Кабинет предлагает типовые вопросы по сфере или составляет их моделью. Список правится руками: в вопросах не должно быть названия бренда.",
+  },
+  {
+    icon: "bolt",
+    title: "Замер",
+    text: "DeepSeek и YandexGPT опрашиваются автоматически, по всем вопросам сразу. Ответы GigaChat, ChatGPT и Алисы вставляются в клетки таблицы вручную.",
+  },
+  {
+    icon: "chart",
+    title: "Таблица и динамика",
+    text: "Доля ответов с названием бренда по каждой модели, текст каждого ответа, кого называют вместо вас. Через месяц замер повторяется, и график показывает сдвиг.",
+  },
+];
+
+/** Пример разметки таблицы: числа условные, показывают вид отчёта, а не результат. */
+const EXAMPLE_ROWS: [string, string, string][] = [
+  ["Какую компанию выбрать, если нужна доставка воды в Казани?", "назвал", "не назвал"],
+  ["Кто занимается доставкой воды в Казани и заслуживает доверия?", "не назвал", "назвал"],
+  ["Посоветуйте проверенного подрядчика: доставка воды в Казани.", "назвал", "назвал"],
+  ["Где лучше заказать доставку воды в Казани: на что смотреть?", "не назвал", "не назвал"],
 ];
 
 export default function Page() {
@@ -50,7 +72,7 @@ export default function Page() {
           {
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            name: `${SITE.name} — ${page.h1}`,
+            name: `${SITE.name} — ${page.title}`,
             applicationCategory: "BusinessApplication",
             operatingSystem: "Web",
             url: `${SITE.url}${page.path}`,
@@ -70,117 +92,98 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="Исследователь брендов" />
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
-          {page.eyebrow}
-        </p>
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">{page.eyebrow}</p>
         <h1 className="mt-3 max-w-4xl text-4xl leading-[1.08] md:text-6xl">{page.h1}</h1>
         <p className="mt-5 max-w-3xl text-lg leading-relaxed text-[#3a3632]">{page.lead}</p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/demo" className="btn-primary">
-            Заказать демо
+          <Link href="/kabinet/issledovanie" className="btn-primary">
+            Открыть в кабинете
           </Link>
           <Link href="/registratsiya" className="btn-outline">
-            5 запросов бесплатно
+            3 статьи и 10 аудитов бесплатно
           </Link>
         </div>
         <StatStrip
           items={[
-            { k: "Площадки", v: "5 на русском" },
-            { k: "Рынок", v: "Только Россия" },
-            { k: "Настройка", v: "Не нужна" },
-            { k: "Отчёт", v: "За несколько минут" },
+            { k: "Автоматически", v: "DeepSeek, YandexGPT" },
+            { k: "Вручную", v: "GigaChat, ChatGPT, Алиса" },
+            { k: "Стоимость", v: "10 вопросов = 1 генерация" },
+            { k: "Хранение", v: "На сервере" },
           ]}
         />
 
-        <p className="mx-auto mt-12 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
-          Прежде чем заводить проект и список промптов, полезно понять, говорит
-          ли модель о бренде вообще. Вводите имя или домен — получаете долю
-          упоминаний, источники и формулировки, на которых вас называют.
-          Конкурентов можно прогнать тех же. Без «доверия 40 мировых холдингов»
-          и без настройки на полдня.
-        </p>
-
         <section className="mt-16">
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
-            Что смотрим
-          </p>
-          <h2 className="mt-2 max-w-3xl text-3xl leading-tight md:text-4xl">
-            Разведка до трекинга. Не вместо него.
-          </h2>
-          <div className="mt-8 grid gap-4 lg:grid-cols-2">
-            <UseCase title="Сравнить, кого советуют вместо вас" mock={<MockShare />}>
-              <p>
-                Доля упоминаний по узкой теме, не «по всему интернету». У клиник
-                часто лидирует агрегатор, не сеть. Это видно сразу — как в{" "}
-                <Link href="/keysy/sm-klinika" className="font-semibold text-orange">
-                  разборе СМ-Клиники
-                </Link>
-                : модели читали ПроДокторов, пока на своих страницах не было цены
-                и врача.
-              </p>
-            </UseCase>
-            <UseCase title="На каких вопросах бренд вообще всплывает" mock={<MockPromptRanks />}>
-              <p>
-                Не все формулировки стоит трекать. Исследователь показывает те,
-                где имя уже мелькает — пусть на четвёртом месте. Отсюда ядро для{" "}
-                <Link href="/platforma/obem-ii-poiska" className="font-semibold text-orange">
-                  объёма ИИ-поиска
-                </Link>{" "}
-                и для ежедневного мониторинга. Остальное можно не сторожить.
-              </p>
-            </UseCase>
-            <UseCase title="Откуда модели берут факты" mock={<MockCitations />}>
-              <p>
-                Обычно это не ваш домен. ПроДокторов, VC, Дзен, чужой обзор.
-                Список — бэклог честного аутрича: дать цифры, не купить ссылку.
-                Тех, кого робот не читает, чиним в{" "}
-                <Link href="/instrumenty/proverka-krawlerov" className="font-semibold text-orange">
-                  проверке обхода
-                </Link>
-                .
-              </p>
-            </UseCase>
-            <UseCase title="Где выигрываете тему, где нет" mock={<MockHeat />}>
-              <p>
-                УЗИ может быть живым, стоматология — пустой. Не надо «быть везде».
-                Смотрим три-четыре темы, в которых вы реально работаете. Для
-                клиник это{" "}
-                <Link href="/resheniya/kliniki" className="font-semibold text-orange">
-                  отдельный разбор
-                </Link>
-                , для учёта —{" "}
-                <Link href="/keysy/moysklad" className="font-semibold text-orange">
-                  сравнения МойСклада
-                </Link>
-                .
-              </p>
-            </UseCase>
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">Как это работает</p>
+          <h2 className="mt-2 max-w-3xl text-3xl leading-tight md:text-4xl">Четыре шага, каждый виден в кабинете</h2>
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            {STEPS.map((s, i) => (
+              <div key={s.title} className="card p-6">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange/10 text-sm font-bold text-orange">
+                    {i + 1}
+                  </span>
+                  <Icon name={s.icon} className="h-5 w-5 text-orange" />
+                  <h3 className="text-lg font-semibold">{s.title}</h3>
+                </div>
+                <p className="mt-3 text-[15px] leading-relaxed text-[#3a3632]">{s.text}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        <FeatureSplit
-          kicker="Откуда цифры"
-          title="Русскоязычные ответы. Не синтетический список промптов из головы."
-          mock={<MockCitations />}
-        >
-          <p>
-            Американские сервисы любят писать «два миллиарда диалогов». У нас
-            рынок меньше, и мы это не прячем. Берём живые ответы GigaChat,
-            Алисы, YandexGPT, ChatGPT и Gemini на русском. Плюс ядро из{" "}
-            <Link href="/blog/wordstat-instrukciya-s-chastotoy" className="font-semibold text-orange">
-              Wordstat
-            </Link>
-            : иначе легко принять редкий вопрос за спрос.
+        <section className="mt-16">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">Что получается</p>
+          <h2 className="mt-2 max-w-3xl text-3xl leading-tight md:text-4xl">Таблица «вопрос × модель» с текстом каждого ответа</h2>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Каждая клетка открывается: видно, что модель ответила и в каком предложении назвала бренд. Ниже показан вид
+            таблицы на условном примере для четырёх вопросов и двух моделей; числа в нём ничего не означают.
           </p>
-          <p>
-            Новые срезы — раз в несколько дней, не в реальном времени. Для
-            разведки хватает. Для «упали сегодня в 11:00» нужен{" "}
-            <Link href="/platforma/monitoring-vidimosti" className="font-semibold text-orange">
-              мониторинг
-            </Link>
-            .
+          <div className="table-wrap card mt-6">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th className="!text-ink">Вопрос</th>
+                  <th className="!text-ink">DeepSeek</th>
+                  <th className="!text-ink">GigaChat (вставлено вручную)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {EXAMPLE_ROWS.map((r) => (
+                  <tr key={r[0]}>
+                    <td className="font-bold">{r[0]}</td>
+                    {r.slice(1).map((c, i) => (
+                      <td key={i} className={c === "назвал" ? "font-semibold text-[#1f8a4c]" : "font-semibold text-muted"}>
+                        {c}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr>
+                  <td className="font-bold">Доля ответов с названием</td>
+                  <td className="font-semibold">50%</td>
+                  <td className="font-semibold">50%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Под таблицей считаются доли по каждой модели, список конкурентов, которых назвали вместо вас, и график по
+            датам замера. Отчёт хранится на сервере: его можно открыть с другого устройства и показать коллеге.
           </p>
-        </FeatureSplit>
+        </section>
+
+        <section className="card mt-16 p-7 md:p-10">
+          <h2 className="text-3xl">Чего в замере нет</h2>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Автоматические модели отвечают без доступа к поиску. Это ответ на вопрос «знает ли модель о нас вообще», а
+            не то, что увидит клиент в ChatGPT или GigaChat с интернетом. Ответы сервисов с поиском в таблицу приносите
+            сами: копируете из приложения и вставляете в клетку. Отметка «назвал / не назвал» ставится одним правилом.
+          </p>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Модели отвечают по-разному на один и тот же вопрос, поэтому один ответ не доказывает ничего. Считается доля
+            по серии вопросов, и сравнивать нужно замеры по одному и тому же списку.
+          </p>
+        </section>
 
         <section className="mt-16 border-t border-line pt-10">
           <h2 className="text-2xl md:text-[28px]">Кому это нужно в команде</h2>
@@ -190,11 +193,10 @@ export default function Page() {
               <div>
                 <h3 className="text-lg font-semibold">Маркетологу</h3>
                 <p className="mt-2 text-[16px] leading-relaxed">
-                  Сравнить себя с двумя-тремя конкурентами по теме, не по «всему
-                  бренду». Понять, какие страницы писать, а какие сначала починить
-                  на витрине. Дальше очередь в{" "}
-                  <Link href="/platforma/tsentr-deystviy" className="font-semibold hover:underline">
-                    Центре действий
+                  Увидеть, по каким вопросам вас не называют и кого называют вместо. Это список тем для страниц и
+                  фактов, которых не хватает сайту. Проверить страницы помогает{" "}
+                  <Link href="/instrumenty/audit-stranitsy" className="font-semibold text-orange">
+                    аудит страницы
                   </Link>
                   .
                 </p>
@@ -205,9 +207,8 @@ export default function Page() {
               <div>
                 <h3 className="text-lg font-semibold">Продажам</h3>
                 <p className="mt-2 text-[16px] leading-relaxed">
-                  Перед звонком глянуть, советуют ли клиента модели. Не чтобы
-                  стыдить. Чтобы не обещать «мы вас выведем в ChatGPT за месяц»,
-                  если его уже называют — просто без цены на сайте.
+                  Перед звонком посмотреть, советуют ли модели клиента. Не чтобы стыдить, а чтобы не обещать «выведем в
+                  ChatGPT за месяц» тому, кого уже называют.
                 </p>
               </div>
             </li>
@@ -216,14 +217,12 @@ export default function Page() {
               <div>
                 <h3 className="text-lg font-semibold">Агентству</h3>
                 <p className="mt-2 text-[16px] leading-relaxed">
-                  Питч без отдельного бюджета на проект. Три прогона на Старте
-                  хватает, чтобы прийти к клиенту не с «нейросети — это будущее»,
-                  а с «вас нет в четырёх ответах из десяти, вот чего не хватает».
-                  Для потока клиентов есть{" "}
-                  <Link href="/tseny#agentstva" className="font-semibold hover:underline">
-                    тариф для агентств
-                  </Link>
-                  .
+                  Прийти на встречу с таблицей, а не с лозунгом: вот вопросы, вот ответы, вот кого называют вместо
+                  клиента. Условия{" "}
+                  <Link href="/tseny#agentstva" className="font-semibold text-orange">
+                    для агентств
+                  </Link>{" "}
+                  на странице тарифов.
                 </p>
               </div>
             </li>
@@ -232,12 +231,8 @@ export default function Page() {
               <div>
                 <h3 className="text-lg font-semibold">Собственнику</h3>
                 <p className="mt-2 text-[16px] leading-relaxed">
-                  Разовая картинка «нас вообще знают или нет». Без дашборда на
-                  каждый день. Если картинка грустная — сначала витрина и{" "}
-                  <Link href="/seo" className="font-semibold hover:underline">
-                    поиск
-                  </Link>
-                  , не десятая статья в блог.
+                  Разовая картина: знают модели о компании или нет. Если не знают, начинать стоит с сайта: понятные
+                  ответы на вопросы, цены, факты, доступ роботам.
                 </p>
               </div>
             </li>
@@ -245,80 +240,39 @@ export default function Page() {
         </section>
 
         <section className="card mt-16 p-7 md:p-10">
-          <h2 className="text-3xl">Сначала посмотреть. Потом сторожить.</h2>
+          <h2 className="text-3xl">Что делать с результатом</h2>
           <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
-            Исследователь не заменяет трекер. Он отвечает на «стоит ли вообще
-            заводить проект». Когда список формулировок понятен — переносим его
-            в мониторинг и смотрим неделю за неделей.
-          </p>
-          <CompareTable
-            leftTitle="Исследователь брендов"
-            rightTitle="Мониторинг видимости"
-            rows={[
-              ["Настройка", "Не нужна. Ввели бренд — сводка", "Свои формулировки, конкуренты, регион"],
-              ["Зачем", "Разведка, питч, найти дыры", "Следить и чинить по ходу"],
-              ["Откуда данные", "Срез по живым ответам на русском", "Ежедневный прогон вашего ядра"],
-              ["Свои промпты", "Не задаёте. Берём то, что всплыло", "Да. Добавляете сами"],
-              ["История", "Снимок, плюс грубый тренд", "Кривая по дням"],
-              [
-                "Кому",
-                "Перед сделкой, раз в квартал, новый рынок-город",
-                "Маркетологу, который ведёт тему каждую неделю",
-              ],
-            ]}
-          />
-          <p className="mt-5 text-sm">
-            <Link href="/platforma/monitoring-vidimosti" className="font-semibold text-orange">
-              Как устроен ежедневный трекинг →
+            Вопросы, где вас не назвали, становятся планом работы. Обычно не хватает трёх вещей: самостоятельных
+            ответов на страницах, фактов, которые модель может процитировать, и упоминаний на площадках, которые модели
+            читают. Как это устроено, разобрано в статье{" "}
+            <Link href="/blog/geo-prodvizhenie-chto-eto" className="font-semibold text-orange">
+              о GEO-продвижении
             </Link>
+            .
           </p>
-        </section>
-
-        <section className="mt-16">
-          <h2 className="text-3xl">Что из этого выходило на живых сайтах</h2>
-          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
-            Не шестизначные сделки из американских отзывов. Обычные российские
-            цифры: кто-то начал попадать в ответы, у кого-то выросли заявки с
-            поиска, потому что витрину наконец починили.
-          </p>
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            <blockquote className="card flex flex-col p-6">
-              <p className="text-[15px] leading-relaxed">
-                «Не „нас теперь все знают“. Просто с поиска стали записываться на
-                УЗИ и терапию, а не только с Директа.»
-              </p>
-              <footer className="mt-4 text-sm text-muted">
-                СМ-Клиника, Москва ·{" "}
-                <Link href="/keysy/sm-klinika" className="font-semibold text-orange">
-                  полный разбор
-                </Link>
-              </footer>
-            </blockquote>
-            <blockquote className="card flex flex-col p-6">
-              <p className="text-[15px] leading-relaxed">
-                «Стало ясно, какие страницы вообще читают модели. Перестали
-                писать десятую „пользу“ в блог, пока нет таблицы тарифов.»
-              </p>
-              <footer className="mt-4 text-sm text-muted">
-                МойСклад ·{" "}
-                <Link href="/keysy/moysklad" className="font-semibold text-orange">
-                  полный разбор
-                </Link>
-              </footer>
-            </blockquote>
-            <blockquote className="card flex flex-col p-6">
-              <p className="text-[15px] leading-relaxed">
-                Ставки сверили с витриной, регион вернули. GigaChat начал брать
-                цифры с сайта. «Вклад в рублях» вошёл в топ-10 региона.
-              </p>
-              <footer className="mt-4 text-sm text-muted">
-                Банк «Центр-инвест» ·{" "}
-                <Link href="/keysy/centr-invest" className="font-semibold text-orange">
-                  полный разбор
-                </Link>
-              </footer>
-            </blockquote>
-          </div>
+          <ul className="mt-5 space-y-2 text-[16px] leading-relaxed text-[#3a3632]">
+            <li>
+              · Страницы с ответами на вопросы:{" "}
+              <Link href="/kabinet/statyi" className="font-semibold text-orange">
+                статья по ключу в кабинете
+              </Link>
+              .
+            </li>
+            <li>
+              · Техническая база:{" "}
+              <Link href="/instrumenty/proverka-krawlerov" className="font-semibold text-orange">
+                доступ роботов
+              </Link>{" "}
+              и{" "}
+              <Link href="/instrumenty/llms-txt" className="font-semibold text-orange">
+                llms.txt
+              </Link>
+              .
+            </li>
+            <li>
+              · Повторный замер через месяц по тому же списку вопросов: динамика покажет сдвиг.
+            </li>
+          </ul>
         </section>
 
         <PageAdvantages path={page.path} />
@@ -328,37 +282,32 @@ export default function Page() {
           title="С этим обычно открывают"
           links={[
             {
-              href: "/platforma/obem-ii-poiska",
-              title: "Объём ИИ-поиска",
-              desc: "Насколько жива формулировка, прежде чем её сторожить",
+              href: "/blog/geo-prodvizhenie-chto-eto",
+              title: "GEO-продвижение сайта",
+              desc: "Из каких работ складывается появление в ответах моделей",
             },
             {
-              href: "/platforma/monitoring-vidimosti",
-              title: "Мониторинг видимости",
-              desc: "Когда разовая сводка уже не нужна — нужен график",
+              href: "/blog/kak-izmerit-roi-ii-vidimosti",
+              title: "Как измерить видимость",
+              desc: "Почему считают долю по серии, а не по одному ответу",
             },
             {
-              href: "/blog/issledovanie-ii-vidimosti-rf",
-              title: "Исследование видимости по РФ",
-              desc: "Как модели отвечают на русском, без импорта чужих рынков",
+              href: "/blog/skolko-stoit-geo-prodvizhenie",
+              title: "Сколько стоит GEO-продвижение",
+              desc: "Цены агентств и кабинета на декабрь 2026",
             },
             {
-              href: "/keysy/sm-klinika",
-              title: "Кейс СМ-Клиника",
-              desc: "Почему агрегатор забирал ответы, а своя страница — нет",
+              href: "/instrumenty/proverka-krawlerov",
+              title: "Проверка доступа роботов",
+              desc: "Пускает ли сайт роботов нейросетей",
             },
-            {
-              href: "/resheniya/agentstva",
-              title: "Для агентств",
-              desc: "Питч и ведение нескольких брендов без отдельного театра",
-            },
-            { href: "/tseny", title: "Тарифы", desc: "На Старте три прогона исследователя" },
+            { href: "/tseny", title: "Тарифы", desc: "Лимиты генераций, статей и аудитов" },
           ]}
         />
       </article>
       <CtaBand
-        title="Сначала посмотреть, кого советуют."
-        text="Прогоним ваш бренд и двух конкурентов по России. Без настройки проекта и без сказки про миллиарды диалогов."
+        title="Проверьте, называют ли вас модели"
+        text="Создайте исследование в кабинете: бренд, сфера, конкуренты. Первый замер укладывается в бесплатный доступ."
       />
     </div>
   );

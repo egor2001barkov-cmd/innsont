@@ -93,7 +93,7 @@ export function CtaBand({
           Заказать демо
         </a>
         <a href="/registratsiya" className="btn-outline">
-          5 запросов бесплатно
+          3 статьи и 10 аудитов бесплатно
         </a>
       </div>
     </section>

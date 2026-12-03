@@ -340,7 +340,7 @@ export function ScaleCards() {
       color: "text-[#1f8a4c]",
       text: "Конкурируйте так, будто штат в десять раз больше: готовые сценарии, приоритеты и очередь работ на неделю.",
       accent: "",
-      tags: ["5 запросов бесплатно", "Без карты"],
+      tags: ["3 статьи и 10 аудитов бесплатно", "Без карты"],
       tagClass: "bg-[#e7f6ec] text-[#1f8a4c]",
       cta: "Заказать демо",
     },
@@ -560,7 +560,7 @@ export function HomeMidBanner() {
         </h2>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           {[
-            ["5 запросов", "можно попробовать без карты и без звонка менеджера"],
+            ["3 статьи и 10 аудитов", "каждый месяц без карты и без звонка менеджера"],
             ["От 4 990 ₽", "Старт. Год дешевле на 10%. Возврат 7 дней"],
             ["Только белое", "без накрутки ПФ, ссылок и обещания топа за неделю"],
           ].map(([t, d]) => (
@@ -575,7 +575,7 @@ export function HomeMidBanner() {
             href="/registratsiya"
             className="inline-flex rounded-full bg-white/20 px-6 py-3 font-bold text-white ring-2 ring-white hover:bg-white/30"
           >
-            Попробовать 5 запросов
+            Попробовать бесплатно
           </Link>
           <Link
             href="/tseny"
@@ -597,8 +597,8 @@ export function HomePlansTeaser() {
       </p>
       <h2 className="mt-3 text-center text-4xl md:text-5xl">Три подписки. Год −10%</h2>
       <p className="mx-auto mt-4 max-w-2xl text-center text-muted">
-        Платите в рублях, картой МИР или по счёту. 5 запросов бесплатно, потом
-        выбираете тариф. Возврат 7 дней после оплаты.
+        Оплата по счёту для юрлиц и ИП, в рублях. Без карты доступны 3 статьи, 10 аудитов
+        и 20 генераций текста в месяц, потом выбираете тариф. Возврат 7 дней после оплаты.
       </p>
       <div className="mt-10 grid gap-4 md:grid-cols-3">
         {PLANS.map((p) => (
@@ -987,7 +987,7 @@ export function HomeHeroSuite() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Icon name="coin" className="h-3.5 w-3.5" />
-              1 прогон из 5 бесплатных
+              1 генерация из 20 бесплатных
             </span>
           </div>
           <div className="mt-4 flex sm:justify-end">
@@ -1014,7 +1014,7 @@ export function ProofCta() {
           Заказать демо
         </Link>
         <Link href="/registratsiya" className="btn-outline px-8 py-3 text-base">
-          5 запросов бесплатно
+          3 статьи и 10 аудитов бесплатно
         </Link>
       </div>
       <ReviewsCarousel />

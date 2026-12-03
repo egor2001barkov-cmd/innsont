@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PLANS, SITE, formatRub } from "@/lib/site";
 import { Icon } from "./Icons";
-import { Ico, PlatformDots } from "./kabinet/icons";
+import { Ico } from "./kabinet/icons";
 
 export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) {
   const [annual, setAnnual] = useState(true);
@@ -48,25 +48,27 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
               <div className="ws-plan-rows">
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="chat" className="h-4 w-4" /> Промпты
+                    <Ico name="chat" className="h-4 w-4" /> Генерации текста
                   </span>
                   <b>{p.limits.prompts}</b>
                 </div>
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="folder" className="h-4 w-4" /> Проекты
+                    <Ico name="folder" className="h-4 w-4" /> Статьи в месяц
                   </span>
-                  <b>{p.limits.projects}</b>
+                  <b>{p.limits.articles}</b>
                 </div>
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="zap" className="h-4 w-4" /> Задачи
+                    <Ico name="zap" className="h-4 w-4" /> Аудиты сайта
                   </span>
-                  <b>{p.limits.actionItems ? "Да" : "Нет"}</b>
+                  <b>{p.limits.audits}</b>
                 </div>
-                <div className="ws-plan-plats mt-3">Площадки в тарифе</div>
-                <div className="mt-2">
-                  <PlatformDots />
+                <div className="ws-plan-row">
+                  <span>
+                    <Ico name="zap" className="h-4 w-4" /> API
+                  </span>
+                  <b>{p.limits.apiCalls ? `${p.limits.apiCalls.toLocaleString("ru-RU")} вызовов` : "—"}</b>
                 </div>
                 <button
                   type="button"
@@ -77,7 +79,7 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
                 </button>
                 {open === p.id && (
                   <ul className="mt-2 space-y-1 text-[13px] text-[#4b5563]">
-                    {[...p.visibility, ...p.content, ...p.agents, ...p.team].map((x) => (
+                    {[...p.visibility, ...p.content, ...p.agents, ...p.team, ...p.notIncluded.map((x) => `${x}`)].map((x) => (
                       <li key={x}>· {x}</li>
                     ))}
                   </ul>
@@ -87,7 +89,10 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
           );
         })}
       </div>
-      <p className="mt-8 text-center text-sm text-orange">
+      <p className="mt-6 text-center text-sm text-muted">
+        Оплата по счёту для юрлиц и ИП. Без карты доступны 3 статьи, 10 аудитов и 20 генераций текста в месяц.
+      </p>
+      <p className="mt-4 text-center text-sm text-orange">
         Нужно больше?{" "}
         <Link href="/demo" className="font-medium underline-offset-2 hover:underline">
           Написать в продажи
@@ -106,14 +111,13 @@ export function AgencyPlans() {
     <div id="agentstva" className="scroll-mt-24">
       <h2 className="text-2xl md:text-[28px]">Для агентств</h2>
       <p className="mt-3 max-w-2xl text-[16px] leading-relaxed">
-        Питч по клиенту без отдельного бюджета на проект. Если зашло — тот же
-        кабинет ведёт клиента дальше. Не «нейросети это будущее», а «вас нет в
-        четырёх ответах из десяти».
+        Замер по бренду потенциального клиента за одну встречу: вопросы по нише, ответы моделей, таблица
+        «назвал / не назвал». Дальше клиент переводится на обычный тариф.
       </p>
       <div className="mt-8 grid overflow-hidden border border-line lg:grid-cols-2">
         <article className="bg-paper p-7 md:p-10">
           <p className="text-sm text-muted">Агентство · питч</p>
-          <p className="mt-1 text-sm font-semibold text-orange">Прогоны по потенциальным клиентам</p>
+          <p className="mt-1 text-sm font-semibold text-orange">Замеры по потенциальным клиентам</p>
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <span className="text-5xl font-bold tracking-tight">{formatRub(8910)}</span>
             <span className="mb-1 rounded-full border border-orange/40 px-2 py-0.5 text-[12px] font-semibold text-orange">
@@ -122,73 +126,69 @@ export function AgencyPlans() {
           </div>
           <p className="mt-1 text-sm text-muted">в месяц при оплате года · иначе 9 900 ₽</p>
           <p className="mt-4 text-[15px] leading-relaxed">
-            Аудит видимости по бренду за минуты. На встречу приходите с цифрами.
-            Кто купил сопровождение — переводите в обычный проект.
+            До 20 исследований в аккаунте. На встречу приходите с таблицей: кого модели называют, а кого нет.
           </p>
           <Link href="/demo" className="btn-primary mt-6 inline-flex w-full">
             Заказать демо
           </Link>
           <Block
-            title="Питч-проекты"
+            title="Что входит"
             items={[
-              "До 20 питчей в месяц",
-              "2 000 ответов моделей",
-              "Проект живёт 1–7 дней и сам встаёт",
+              "До 20 исследований по брендам",
+              "Автоматический замер: DeepSeek и YandexGPT",
+              "GigaChat, ChatGPT и Алиса: ответы вставляются вручную",
             ]}
           />
           <Block
-            title="Какие площадки"
+            title="Как это выглядит для клиента"
             items={[
-              "GigaChat, YandexGPT, Алиса, ChatGPT, Gemini",
-              "Сводка и отчёт, который можно отдать клиенту",
+              "Таблица «вопрос × модель» с текстом каждого ответа",
+              "Доля ответов с названием бренда и динамика по датам",
+              "Кого называют вместо клиента",
             ]}
           />
           <Block
             title="Дальше"
             items={[
-              "Питч → обычный проект, от 4 990 ₽/мес",
-              "Кабинет под вашим именем — на корпоративном",
+              "Клиент переходит на обычный тариф, от 4 490 ₽ в месяц",
+              "Условия для агентств — по письму на sales@insont.ru",
             ]}
           />
         </article>
         <article className="agency-dark p-7 md:p-10">
           <p className="text-sm text-white/55">Корпоративный</p>
-          <p className="mt-1 text-sm font-semibold text-orange">Питч + постоянные клиенты + платформа</p>
+          <p className="mt-1 text-sm font-semibold text-orange">Несколько сайтов и команда · по счёту</p>
           <div className="mt-4">
-            <span className="text-5xl font-bold tracking-tight">По счёту</span>
+            <span className="text-5xl font-bold tracking-tight">от {formatRub(59900)}</span>
           </div>
-          <p className="mt-1 text-sm text-white/55">от 59 900 ₽ в месяц · договор и ЭДО</p>
+          <p className="mt-1 text-sm text-white/55">в месяц · договор, счёт для юрлиц</p>
           <p className="mt-4 text-[15px] leading-relaxed text-white/85">
-            Для агентской сети и холдинга. Кабинеты клиентам, один счёт, отчёты
-            под вашим брендом, человек на связи. Не самообслуживание.
+            Для холдинга или агентской сети. Условия под задачу фиксируем после демо: объём статей и аудитов, число
+            проектов, доступ к API.
           </p>
           <Link href="/demo" className="btn-primary mt-6 inline-flex w-full">
-            Обсудить контур
+            Обсудить условия
           </Link>
           <div className="agency-dark-list">
             <Block
-              title="Проекты"
+              title="Работает сегодня"
               items={[
-                "Свои питчи и постоянные проекты",
-                "Кабинеты клиентов, общий счёт",
-                "Отчёты под вашим брендом, шаблоны ТЗ",
+                "Статьи, аудит сайта, замеры брендов",
+                "Ключи API и выгрузки",
+                "Счёт для юрлиц, оплата по безналу",
               ]}
             />
             <Block
-              title="Видимость и работа"
+              title="Готовится"
               items={[
-                "Все пять площадок плюс Центр действий",
-                "Тексты, аудит сайта, очередь работ",
-                "Агенты без лимита «на попробовать»",
+                "Кабинеты клиентов под брендом агентства",
+                "Общие команды, роли и доступы",
+                "Один счёт на несколько проектов",
               ]}
             />
             <Block
               title="Сопровождение"
-              items={[
-                "Роли и доступы",
-                "Выделенный стратег",
-                "152-ФЗ, серверы в РФ, ЭДО, договор",
-              ]}
+              items={["Письмо на sales@insont.ru: соберём условия под задачу"]}
             />
           </div>
         </article>
@@ -231,21 +231,23 @@ function Block({
 export function CompareTable() {
   const rows = useMemo(
     () => [
-      ["Для кого", "Соло, пилот GEO", "In-house SEO и контент", "Агентство, ecom, рост"],
-      ["Главная задача", "Увидеть упоминания", "Писать цитируемый контент", "Чинить очередь пробелов"],
-      ["Платформы", "ChatGPT, GigaChat", "+ YandexGPT, Gemini, Google AI", "+ Алиса, Claude, Perplexity"],
-      ["Промпты / ответы в день", "25 / 25", "80 / 150", "150 / 400"],
-      ["Статьи / мес", "5", "20", "40"],
-      ["Аудиты", "3 × 50 стр.", "12 × 400 стр.", "25 × 1 500 стр."],
-      ["Автор статей", "Да, лимит", "Да + контент-агент", "Да, пакеты сверху"],
-      ["Трекер рекламы", "—", "Обзор", "Полный"],
-      ["Трекер покупок", "—", "—", "Да"],
-      ["Тональность", "—", "—", "Да"],
-      ["Центр действий", "—", "—", "10 + 10 / мес"],
-      ["Запуски агентов", "3 пробных", "20", "60"],
-      ["API", "—", "—", "Да"],
-      ["Пользователи / проекты", "1 / 1", "2 / 1", "4 / 3"],
-      ["Поддержка", "Почта", "Почта", "Приоритет"],
+      ["Для кого", "Один специалист: первый замер и первые статьи", "Штатный SEO и контент-команда", "Два проекта и доступ к API"],
+      ["Главная задача", "Узнать, называют ли вас нейросети", "Регулярно писать и проверять страницы", "Вести несколько сайтов и работать через API"],
+      ["Исследователь брендов", "Да", "Да", "Да"],
+      ["Автоматический замер", "DeepSeek, YandexGPT", "DeepSeek, YandexGPT", "DeepSeek, YandexGPT"],
+      ["Ответы GigaChat, ChatGPT, Алисы", "Вставка вручную", "Вставка вручную", "Вставка вручную"],
+      ["Генерации текста в месяц", "50", "100", "200"],
+      ["Статьи в месяц", "5", "20", "40"],
+      ["Аудиты сайта в месяц", "10", "25", "50"],
+      ["Проекты", "1", "1", "2"],
+      ["Аудит страницы, ключи, каннибализация, перелинковка", "Да", "Да", "Да"],
+      ["Очеловечиватель текста", "Да", "Да", "Да"],
+      ["Метрика и Вебмастер: визиты и индексация", "Да", "Да", "Да"],
+      ["Недельный отчёт по проекту", "Да", "Да", "Да"],
+      ["Публикация в WordPress, экспорт", "Да", "Да", "Да"],
+      ["API", "—", "—", "2 000 вызовов в месяц"],
+      ["Тональность, Центр действий, команда", "готовятся", "готовятся", "готовятся"],
+      ["Оплата", "Счёт для юрлиц и ИП", "Счёт для юрлиц и ИП", "Счёт для юрлиц и ИП"],
     ],
     []
   );

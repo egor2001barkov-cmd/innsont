@@ -71,7 +71,7 @@ export default function Page() {
             Заказать демо
           </Link>
           <Link href="/registratsiya" className="btn-outline">
-            5 запросов бесплатно
+            3 статьи и 10 аудитов бесплатно
           </Link>
         </div>
         <p className="mt-10 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">

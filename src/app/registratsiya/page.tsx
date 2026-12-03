@@ -110,8 +110,8 @@ export default function RegisterPage() {
       <Breadcrumbs path="/registratsiya" />
       <h1 className="text-4xl">Создайте кабинет INSONT</h1>
       <p className="mt-2 text-muted">
-        Без карты и без срока. После 5 запросов — тариф. Пароль нужен, чтобы кабинет и статьи
-        были вашими: храним только защищённый хэш.
+        Без карты. Бесплатно каждый месяц: 3 статьи, 10 аудитов сайта и 20 генераций текста. Дальше — тариф по счёту.
+        Пароль нужен, чтобы кабинет и статьи были вашими: храним только защищённый хэш.
       </p>
       <ul className="mt-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed">
         {INSIDE.map((line) => (

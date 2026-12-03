@@ -104,7 +104,7 @@ export default function Page() {
             Заказать демо
           </Link>
           <Link href="/registratsiya" className="btn-outline">
-            5 запросов бесплатно
+            3 статьи и 10 аудитов бесплатно
           </Link>
         </div>
         <p className="mt-8 max-w-3xl text-sm leading-relaxed text-muted">
@@ -348,7 +348,7 @@ export default function Page() {
               desc: "Когда ставки на сайте и ответы моделей наконец совпали",
             },
             { href: "/platforma/tsentr-deystviy", title: "Центр действий", desc: "Куда падает растущий запрос без вашей цитаты" },
-            { href: "/tseny", title: "Тарифы", desc: "На Старте — 3 прогона объёма, этого хватает пощупать" },
+            { href: "/tseny", title: "Тарифы", desc: "Лимиты генераций, статей и аудитов" },
           ]}
         />
       </article>
