@@ -49,7 +49,7 @@ const faqs = [
 ];
 
 export const metadata: Metadata = {
-  title: "Продвижение SaaS в Яндексе, Google и нейросетях",
+  title: "SEO и GEO для SaaS: заявки из поиска и ответов нейросетей",
   description:
     "Как находят B2B SaaS в России: справка без логина, сравнения с 1С, тарифы с датой. Яндекс, Google, GigaChat и ChatGPT в одном кабинете.",
   keywords: [

@@ -3,7 +3,7 @@ import type { Post } from "@/lib/blog";
 export const post: Post = {
   slug: "perplexity-i-ai-overviews-kak-citiruyut-sayty",
   title: "Perplexity и AI Overviews: как эти системы цитируют сайты и что с этим делать",
-  metaTitle: "Perplexity и AI Overviews: механика цитат",
+  metaTitle: "Как попасть в Perplexity и AI Overviews: механика цитат",
   description:
     "Как Perplexity и Google AI Overviews ищут и цитируют источники: от чего зависит попадание ссылки в ответ, чем эти системы отличаются от GigaChat и ChatGPT и как измерить свои цитаты.",
   date: "2026-10-27",

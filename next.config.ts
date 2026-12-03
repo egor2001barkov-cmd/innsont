@@ -19,6 +19,9 @@ const CANIBAL_REDIRECTS: { from: string; to: string }[] = [
   { from: "/seo/raskrutka-sayta", to: "/seo" },
   // две страницы об одном продукте «Центр действий» (аудит 26.11.2026): дублирующая уходит на основную
   { from: "/priorizirovat", to: "/platforma/tsentr-deystviy" },
+  // одна тема — одна страница (аудит 26.11.2026, М12): посадочные с тем же заголовком, что у статей, склеены со статьями
+  { from: "/geo/vs-seo", to: "/blog/geo-protiv-seo-chto-meniaetsia-v-2026" },
+  { from: "/seo/vs-agentstvo", to: "/blog/insont-ili-agentstvo" },
 ];
 
 const nextConfig: NextConfig = {

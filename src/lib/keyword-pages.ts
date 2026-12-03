@@ -223,7 +223,7 @@ export const KEYWORD_PAGES: RichPageData[] = [
       { href: "/seo/uslugi", title: "SEO услуги" },
       { href: "/resheniya/agentstva", title: "Для агентств" },
       { href: "/resursy/partnerskaya", title: "Партнёрская программа" },
-      { href: "/seo/vs-agentstvo", title: "INSONT или агентство" },
+      { href: "/blog/insont-ili-agentstvo", title: "INSONT или агентство" },
     ],
   },
   {
@@ -504,7 +504,7 @@ export const KEYWORD_PAGES: RichPageData[] = [
       { href: "/geo/agentstvo", title: "Агентство GEO" },
       { href: "/geo/gigachat", title: "GigaChat" },
       { href: "/platforma/treker-reklamy", title: "Трекер рекламы" },
-      { href: "/geo/vs-seo", title: "GEO и SEO" },
+      { href: "/blog/geo-protiv-seo-chto-meniaetsia-v-2026", title: "GEO и SEO" },
     ],
   },
   {
@@ -569,7 +569,7 @@ export const KEYWORD_PAGES: RichPageData[] = [
       { href: "/geo", title: "Продвижение в нейросетях" },
       { href: "/geo/reklama-ii", title: "Реклама ИИ" },
       { href: "/resheniya/agentstva", title: "Для агентств" },
-      { href: "/seo/vs-agentstvo", title: "INSONT или агентство" },
+      { href: "/blog/insont-ili-agentstvo", title: "INSONT или агентство" },
       { href: "/resursy/partnerskaya", title: "Партнёрка" },
     ],
   },

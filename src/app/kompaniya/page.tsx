@@ -51,7 +51,15 @@ export default function Page() {
           ].map(([k, v]) => (
             <div key={k} className="flex flex-col gap-1 border-b border-line py-3 last:border-b-0 sm:flex-row sm:gap-8">
               <dt className="w-28 shrink-0 text-sm text-muted">{k}</dt>
-              <dd className="font-medium">{v}</dd>
+              <dd className="font-medium">
+                {k === "Почта" ? (
+                  <a href={`mailto:${v}`} className="hover:underline">
+                    {v}
+                  </a>
+                ) : (
+                  v
+                )}
+              </dd>
             </div>
           ))}
         </dl>

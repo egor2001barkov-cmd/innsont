@@ -5,6 +5,8 @@ export type Post = {
   metaTitle?: string;
   description: string;
   date: string;
+  /** дата последней содержательной правки: уходит в dateModified разметки */
+  updated?: string;
   author: string;
   tag: string;
   read: string;
@@ -82,9 +84,20 @@ import { post as obrazovanie } from "./posts/seo-dlya-obrazovaniya-kursov";
 import { post as restorany } from "./posts/seo-dlya-restoranov-dostavki";
 import { post as ogImage } from "./posts/og-image-prevyu-ssylok";
 import { post as kontentPlan } from "./posts/kontent-plan-na-kvartal";
+// партия статей под страницы инструментов и объясняющие запросы (аудит 26.11.2026, М6)
+import { post as ochelovechivanie } from "./posts/ochelovechivanie-teksta-ii";
+import { post as priznakiTeksta } from "./posts/priznaki-sgenerirovannogo-teksta";
+import { post as vypalaIzPoiska } from "./posts/stranica-vypala-iz-poiska";
+import { post as geoChtoEto } from "./posts/geo-prodvizhenie-chto-eto";
+import { post as aeoChtoEto } from "./posts/aeo-optimizaciya-chto-eto";
 
 export const POSTS: Post[] = [
   // Свежие материалы вперёд
+  geoChtoEto,
+  aeoChtoEto,
+  ochelovechivanie,
+  priznakiTeksta,
+  vypalaIzPoiska,
   redirGid,
   canonicalGid,
   paginaciya,
@@ -240,6 +253,11 @@ const RELATED: Record<string, string[]> = {
   "seo-dlya-restoranov-dostavki": ["lokalnoe-seo-karty", "alt-tegi-kartinok-pravila", "povedencheskie-faktory-yandeksa"],
   "og-image-prevyu-ssylok": ["ctr-snipeta-uvelichit-kliki", "alt-tegi-kartinok-pravila", "title-i-description-normy-dliny-primery"],
   "kontent-plan-na-kvartal": ["semanticheskoe-yadro-sbor-shagami", "wordstat-instrukciya-s-chastotoy", "vnutrennyaya-perelinkovka-metodika"],
+  "ochelovechivanie-teksta-ii": ["priznaki-sgenerirovannogo-teksta", "ii-kontent-i-pravila-poiska", "title-i-description-normy-dliny-primery"],
+  "priznaki-sgenerirovannogo-teksta": ["ochelovechivanie-teksta-ii", "ii-kontent-i-pravila-poiska", "kontent-plan-na-kvartal"],
+  "stranica-vypala-iz-poiska": ["kak-proverit-zakryat-li-sayt-ot-indeksacii", "kak-proverit-i-uvelichit-indeksaciyu-sayta", "indexnow-kak-podklyuchit"],
+  "geo-prodvizhenie-chto-eto": ["aeo-optimizaciya-chto-eto", "geo-protiv-seo-chto-meniaetsia-v-2026", "kak-izmerit-roi-ii-vidimosti"],
+  "aeo-optimizaciya-chto-eto": ["geo-prodvizhenie-chto-eto", "geo-protiv-seo-chto-meniaetsia-v-2026", "kak-popast-v-otvety-gigachat"],
 };
 
 /** До трёх связанных постов для блока «Читайте дальше». */

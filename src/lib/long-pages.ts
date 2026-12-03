@@ -417,7 +417,7 @@ export const LONG_PAGES: RichPageData[] = [
     ],
     related: [
       { href: "/tseny", title: "Тарифы" },
-      { href: "/seo/vs-agentstvo", title: "vs агентство" },
+      { href: "/blog/insont-ili-agentstvo", title: "INSONT или агентство" },
     ],
   },
   {

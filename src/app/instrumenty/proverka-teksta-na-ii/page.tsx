@@ -95,10 +95,10 @@ export default function Page() {
       ]}
       faq={FAQ}
       related={[
+        { href: "/blog/priznaki-sgenerirovannogo-teksta", title: "18 признаков сгенерированного текста" },
+        { href: "/blog/ochelovechivanie-teksta-ii", title: "Очеловечивание текста ИИ: как убрать машинные обороты" },
         { href: "/instrumenty/ochelovechivatel", title: "Очеловечиватель текста" },
         { href: "/blog/ii-kontent-i-pravila-poiska", title: "ИИ-контент и поиск: что разрешено" },
-        { href: "/instrumenty/audit-stranitsy", title: "Аудит страницы сайта" },
-        { href: "/blog/title-i-description-normy-dliny-primery", title: "Title и description: нормы длины и примеры" },
       ]}
     />
   );

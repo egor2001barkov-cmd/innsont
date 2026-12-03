@@ -3,7 +3,7 @@ import type { Post } from "@/lib/blog";
 export const post: Post = {
   slug: "ctr-snipeta-uvelichit-kliki",
   title: "CTR сниппета: как получать больше кликов с той же позиции",
-  metaTitle: "CTR сниппета: больше кликов",
+  metaTitle: "Как поднять CTR сниппета: больше кликов с той же позиции",
   description:
     "Нормы CTR по позициям, правила title и description, быстрые ссылки и разметка. Методика замера до и после по одним запросам: правки сниппета за одну неделю.",
   date: "2026-11-04",

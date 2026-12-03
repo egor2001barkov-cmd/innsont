@@ -31,7 +31,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "Нейросети отвечают на «что купить» и называют магазины: как устроены ИИ-покупки и какие страницы магазина цитируют GigaChat, ChatGPT и Perplexity.",
   },
   "/blog/eeat-signaly-doveriya-yandeksa": {
-    title: "E-E-A-T для Яндекса: сигналы доверия сайта",
+    title: "Как собрать сигналы E-E-A-T для Яндекса за месяц",
   },
   "/blog/geo-protiv-seo-chto-meniaetsia-v-2026": {
     title: "GEO и SEO в 2026: отличия и как вести вместе",
@@ -48,7 +48,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
     title: "Пагинация и SEO: как не потерять страницы каталога",
   },
   "/blog/povedencheskie-faktory-yandeksa": {
-    title: "Поведенческие факторы Яндекса: что влияет на позиции",
+    title: "Как улучшить поведенческие факторы сайта без накрутки",
   },
   "/blog/seo-dlya-nedvizhimosti-zastroyshchika": {
     title: "SEO для недвижимости и застройщика",
@@ -65,7 +65,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "SEO для SaaS: контент под запросы задач, интеграции, сравнения и бесплатные инструменты. Как находят B2B-сервисы в Яндексе, Google и нейросетях.",
   },
   "/blog/seo-dlya-yuridicheskih-uslug": {
-    title: "SEO для юристов и адвокатских бюро",
+    title: "Как сделать SEO для юридической фирмы: честные способы роста",
   },
   "/blog/beloe-seo-chto-eto": {
     description:
@@ -194,8 +194,12 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "Продвижение сайта в Краснодаре: сезон, регион в Вебмастере, карточка организации и адрес. Без пустых «лучший на Юге» и общего текста по краю.",
   },
   "/seo/metategi": {
+    title: "Title и description под запрос: что делает INSONT",
     description:
       "Как писать заголовок и описание в выдаче: длина, ключ, оффер, город. Разбор ошибок и правило, когда обновлять сниппет, если по нему перестали кликать.",
+  },
+  "/seo/semanticheskoe-yadro": {
+    title: "Сбор семантического ядра: что делает INSONT",
   },
   "/seo/moskva": {
     description:
@@ -308,6 +312,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
 
   // ─── /resheniya ─────────────────────────────────────────────────────────────
   "/resheniya/banki": {
+    title: "SEO для банка: вклады, кредиты и ИИС в поиске и нейросетях",
     description:
       "Вклады, ИИС и кредиты: свежие цифры на страницах, в Яндексе, Google и ответах нейросетей. Доходность от себя не дописываем и не обещаем.",
   },
@@ -315,6 +320,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
     title: "GEO-продвижение интернет-магазина: что делаем и цены",
   },
   "/resheniya/kliniki": {
+    title: "Продвижение клиники: записи из поиска, карт и нейросетей",
     description:
       "Страницы услуг, врачи, цены и адрес в одной витрине. Чтобы записывались с Яндекса и Google, а не только с рекламы. Без накрученных отзывов.",
   },
@@ -332,6 +338,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "Корпоративный тариф INSONT: аудит, статьи и перелинковка по нескольким сайтам, недельные отчёты для руководителя. От 59 900 ₽ по счёту.",
   },
   "/resheniya/obrazovanie": {
+    title: "Продвижение школы и курсов: набор из поиска и нейросетей",
     description:
       "ЕГЭ, ДПО и кружки: программа, цена и срок на странице. Чтобы набор шёл из Яндекса и Google, а не только из рекламы. Без гарантии ста баллов.",
   },
@@ -340,8 +347,21 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "Стоматология в Москве: как получать записи из поиска и карт. Цены на имплантацию, карточки врачей, районы и ответы нейросетей.",
   },
   "/resheniya/zastroyshchiki": {
+    title: "Продвижение застройщика: ЖК, планировки и цены в поиске",
     description:
       "Страницы ЖК со сроком сдачи, метро и ценой за метр: как застройщику получать обращения из Яндекса и Google, а не только из рекламы.",
+  },
+  "/resheniya/avtoservisy": {
+    title: "Продвижение автосервиса: записи из поиска, карт и нейросетей",
+  },
+  "/resheniya/restorany": {
+    title: "Продвижение ресторана: столы и заказы из поиска и карт",
+  },
+  "/resheniya/turizm": {
+    title: "Продвижение турагентства: продажи из поиска и нейросетей",
+  },
+  "/resheniya/yuristy": {
+    title: "Продвижение юристов и бюро: что делает INSONT в поиске",
   },
 
   // ─── /platforma ────────────────────────────────────────────────────────────
@@ -350,10 +370,11 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
   },
 
   // ─── /slovar ────────────────────────────────────────────────────────────────
+  // словарь отвечает на «что это», статьи «Как настроить canonical» и «Как написать robots.txt» — на «как» (М12)
   "/slovar/canonical": {
-    title: "Canonical: что это и как настроить",
+    title: "Canonical: что это и зачем нужен",
   },
   "/slovar/robots-txt": {
-    title: "robots.txt: что это и как писать правила",
+    title: "robots.txt: что это и зачем нужен",
   },
 };

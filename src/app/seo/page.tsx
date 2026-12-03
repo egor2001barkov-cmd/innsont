@@ -368,7 +368,7 @@ export default function Page() {
               { href: "/seo/vs-writesonic", name: "INSONT и Writesonic" },
               { href: "/seo/vs-semrush", name: "INSONT и Semrush" },
               { href: "/blog/skolko-stoit-seo-v-2026", name: "Сколько стоит SEO" },
-              { href: "/seo/vs-agentstvo", name: "Кабинет или агентство" },
+              { href: "/blog/insont-ili-agentstvo", name: "Кабинет или агентство" },
               { href: "/seo/vs-keys-so", name: "INSONT и Keys.so" },
               { href: "/slovar", name: "Глоссарий" },
             ].map((it) => (

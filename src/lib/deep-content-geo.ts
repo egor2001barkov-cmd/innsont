@@ -195,7 +195,7 @@ export const GEO_DEEP: Record<string, DeepExtra> = {
       },
     ],
     related: [
-      { href: "/seo/vs-agentstvo", title: "INSONT или SEO-агентство" },
+      { href: "/blog/insont-ili-agentstvo", title: "INSONT или SEO-агентство" },
       { href: "/resursy/partnerskaya", title: "Партнёрская программа" },
     ],
   },

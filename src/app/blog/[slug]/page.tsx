@@ -71,8 +71,12 @@ export default async function PostPage({
           "@type": "Article",
           headline: post.title,
           datePublished: post.date,
-          dateModified: post.date,
-          author: { "@type": "Person", name: post.author },
+          dateModified: post.updated ?? post.date,
+          // «Редакция INSONT» — организация, а не человек
+          author:
+            post.author === "Редакция INSONT"
+              ? { "@type": "Organization", name: post.author, url: SITE.url }
+              : { "@type": "Person", name: post.author },
           publisher: { "@type": "Organization", name: SITE.name },
           description: post.description,
           ...(post.cover ? { image: [`${SITE.url}${post.cover}`] } : {}),

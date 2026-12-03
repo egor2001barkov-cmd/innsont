@@ -78,9 +78,9 @@ export default function Page() {
       ]}
       faq={FAQ}
       related={[
+        { href: "/blog/stranica-vypala-iz-poiska", title: "Страница выпала из поиска: 7 причин и что делать" },
         { href: "/blog/kak-proverit-i-uvelichit-indeksaciyu-sayta", title: "Индексация сайта: проверить и увеличить" },
         { href: "/blog/kak-proverit-zakryat-li-sayt-ot-indeksacii", title: "Закрыт ли сайт от индексации: 5 проверок" },
-        { href: "/blog/indexnow-kak-podklyuchit", title: "IndexNow: как подключить за вечер" },
         { href: "/instrumenty/redirekty", title: "Проверка редиректов и canonical" },
       ]}
     />

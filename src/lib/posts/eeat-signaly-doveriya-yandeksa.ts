@@ -3,7 +3,7 @@ import type { Post } from "@/lib/blog";
 export const post: Post = {
   slug: "eeat-signaly-doveriya-yandeksa",
   title: "E-E-A-T для Яндекса: сигналы доверия, которые можно собрать за месяц",
-  metaTitle: "E-E-A-T: сигналы доверия",
+  metaTitle: "Как собрать сигналы E-E-A-T для Яндекса за месяц",
   description:
     "E-E-A-T на языке сайта: именованные авторы, проверяемые факты, документы и отзывы. Какие сигналы доверия собираются за месяц и как их аудировать.",
   date: "2026-11-10",

@@ -3,6 +3,10 @@ import { TERM_DEEP2 } from "./slovar-deep2";
 import { TERM_DEEP3 } from "./slovar-deep3";
 import { TERM_DEEP4 } from "./slovar-deep4";
 import { TERM_DEEP5 } from "./slovar-deep5";
+import { TERMS_A } from "./slovar-new-a";
+import { TERMS_B } from "./slovar-new-b";
+import { TERMS_C } from "./slovar-new-c";
+import { TERMS_D } from "./slovar-new-d";
 
 export type Term = {
   slug: string;
@@ -23,7 +27,7 @@ export type Term = {
   deep?: { title: string; text: string; points?: string[] }[];
 };
 
-export const TERMS: Term[] = [
+const BASE_TERMS: Term[] = [
   {
     slug: "robots-txt",
     term: "robots.txt",
@@ -177,8 +181,8 @@ Clean-param: utm_source&utm_medium&utm_campaign&yclid`,
   {
     slug: "redirect-301",
     term: "Редирект 301",
-    h1: "Редирект 301: когда ставить и как не потерять трафик",
-    title: "Редирект 301: что это, когда нужен и как проверить цепочки",
+    h1: "Редирект 301: что это такое и когда он нужен",
+    title: "Редирект 301: что это и когда он нужен",
     description:
       "301 редирект переносит вес страницы на новый адрес. Разбираем отличие от 302 и 308, карту переезда, цепочки и проверку кода ответа.",
     category: "Техническое",
@@ -247,6 +251,20 @@ Clean-param: utm_source&utm_medium&utm_campaign&yclid`,
       text: "Проверим цепочки редиректов и составим карту переезда без потерь.",
     },
   },
+];
+
+/** Названия категорий в новых партиях приведены к разделам хаба /slovar. */
+const CATEGORY_MAP: Record<string, string> = { "ИИ-поиск": "Нейросети", Аналитика: "Яндекс" };
+const CATEGORY_FIX: Record<string, string> = { "semanticheskoe-yadro": "Семантика" };
+
+const withCategory = (t: Term): Term => ({
+  ...t,
+  category: CATEGORY_FIX[t.slug] ?? CATEGORY_MAP[t.category] ?? t.category,
+});
+
+export const TERMS: Term[] = [
+  ...BASE_TERMS,
+  ...[...TERMS_A, ...TERMS_B, ...TERMS_C, ...TERMS_D].map(withCategory),
 ];
 
 export function getTerm(slug: string): Term | undefined {

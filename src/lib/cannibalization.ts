@@ -96,6 +96,14 @@ const COMPARISON = /\sили\s|\bvs\b|сравнен/i;
 const TOOL_TITLE =
   /(?:^|[:—–]\s*)(?:проверк|проверить|генератор|сгенерировать|очеловечивател|отправк|отправить|аудит|калькулятор|конвертер|инструмент)/i;
 
+/** Страница-определение («X: что это») и страница-инструкция («как сделать X») отвечают на разные запросы */
+const DEFINITION = /что такое|что это|это такое|простыми словами|определени/i;
+const HOWTO =
+  /как (?:настроить|написа|сдела|провер|подключ|собра|найт|убра|выбра|повыс|увелич|исправ|добав|отправ|постав|состав|повыш|понят|счита|измер|улучш|постро|польз|подня|попад|разви)|пошагово|инструкци|руководств|чек-лист/i;
+
+/** Страница услуги («X: что делает …») рядом с определением или инструкцией отвечает на третий запрос: «заказать» */
+const SERVICE = /что делает/i;
+
 /**
  * Слова, которые стоят в заголовках не реже чем каждой десятой страницы (и минимум в десяти),
  * в сравнении тем не участвуют: это не тема страницы, а общий язык сайта.
@@ -206,6 +214,16 @@ export function findCannibalization(pages: PageEntry[], brand?: string): Canniba
       const comparison = COMPARISON.test(list[i].title) !== COMPARISON.test(list[j].title);
       // Инструмент и текст на одну тему — не конкуренты: различаются намерением «сделать» и «понять»
       const mixed = TOOL_TITLE.test(list[i].title) !== TOOL_TITLE.test(list[j].title);
+      // Страница «что это такое» и страница «как сделать» — разные запросы
+      const defA = DEFINITION.test(list[i].title) && !HOWTO.test(list[i].title);
+      const defB = DEFINITION.test(list[j].title) && !HOWTO.test(list[j].title);
+      const howA = HOWTO.test(list[i].title) && !DEFINITION.test(list[i].title);
+      const howB = HOWTO.test(list[j].title) && !DEFINITION.test(list[j].title);
+      if ((defA && howB) || (defB && howA)) continue;
+      // Страница услуги и рядом определение или инструкция: «заказать», «что это» и «как сделать» — разные запросы
+      const svcA = SERVICE.test(list[i].title);
+      const svcB = SERVICE.test(list[j].title);
+      if (((defA && svcB) || (defB && svcA) || (howA && svcB) || (howB && svcA)) && svcA !== svcB) continue;
       const wholeHit = shared.length >= 2 && (cov >= (comparison ? 0.8 : 0.7) || jac >= 0.35);
 
       // Темы заголовков короткие — считаем без весов, по числу слов

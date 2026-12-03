@@ -20,4 +20,7 @@ export const REDIRECTED_PATHS: ReadonlySet<string> = new Set([
   "/seo/prodvizhenie-sayta",
   "/seo/raskrutka-sayta",
   "/priorizirovat",
+  // одна тема — одна страница (аудит 26.11.2026, М12)
+  "/geo/vs-seo",
+  "/seo/vs-agentstvo",
 ]);

@@ -32,7 +32,9 @@ export function Footer() {
                 <br />
               </>
             )}
-            {SITE.email}
+            <a href={`mailto:${SITE.email}`} className="hover:text-ink">
+              {SITE.email}
+            </a>
           </p>
           <p className="mt-3 flex items-center gap-2">
             <a

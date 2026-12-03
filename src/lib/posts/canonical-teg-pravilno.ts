@@ -3,10 +3,11 @@ import type { Post } from "@/lib/blog";
 export const post: Post = {
   slug: "canonical-teg-pravilno",
   title: "Canonical: как указать поисковику главную версию страницы",
-  metaTitle: "Canonical: правило главного URL",
+  metaTitle: "Как настроить canonical: правило главного URL",
   description:
     "Rel=canonical простыми словами: когда тег обязателен, а когда вреден, как проверять канонизацию по выгрузкам и что делать с параметрами и пагинацией.",
   date: "2026-11-18",
+  updated: "2026-12-03",
   author: "Елена Бондарь",
   tag: "Техника",
   read: "9 мин",

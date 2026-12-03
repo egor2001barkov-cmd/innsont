@@ -112,7 +112,7 @@ export const SITE_SECTIONS: SiteSection[] = [
       { href: "/seo/pravila-poiska", name: "Как не нарушать правила" },
       { href: "/blog/skolko-stoit-seo-v-2026", name: "Сколько стоит SEO" },
       { href: "/seo/pochemu-net-v-tope", name: "Почему нет в топе" },
-      { href: "/seo/vs-agentstvo", name: "INSONT или агентство" },
+      { href: "/blog/insont-ili-agentstvo", name: "INSONT или агентство" },
       { href: "/seo/vs-keys-so", name: "INSONT и Keys.so" },
       { href: "/seo/vs-megaindex", name: "INSONT и MegaIndex" },
       { href: "/seo/vs-topvisor", name: "INSONT и Топвизор" },
@@ -135,7 +135,7 @@ export const SITE_SECTIONS: SiteSection[] = [
       { href: "/geo/chatgpt", name: "ChatGPT" },
       { href: "/geo/perplexity", name: "Perplexity и Claude" },
       { href: "/geo/alisa", name: "Алиса и YandexGPT" },
-      { href: "/geo/vs-seo", name: "GEO и SEO" },
+      { href: "/blog/geo-protiv-seo-chto-meniaetsia-v-2026", name: "GEO и SEO" },
     ],
   },
   {

@@ -3,7 +3,7 @@ import type { Post } from "@/lib/blog";
 export const post: Post = {
   slug: "search-console-dlya-russkogo-saita",
   title: "Google Search Console для русского сайта: настройка и 8 отчётов",
-  metaTitle: "Search Console для сайтов РФ",
+  metaTitle: "Как настроить Search Console и читать отчёты",
   description:
     "Google Search Console глазами российского сайта: как добавить ресурс через DNS, какие отчёты дают вторую половину картины и как связать GSC с Вебмастером и Метрикой.",
   date: "2026-10-02",

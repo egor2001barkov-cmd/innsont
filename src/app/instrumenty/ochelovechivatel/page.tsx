@@ -106,9 +106,10 @@ export default function Page() {
       ]}
       faq={FAQ}
       related={[
+        { href: "/blog/ochelovechivanie-teksta-ii", title: "Очеловечивание текста ИИ: как убрать машинные обороты" },
         { href: "/instrumenty/proverka-teksta-na-ii", title: "Проверка текста на ИИ-паттерны" },
+        { href: "/blog/priznaki-sgenerirovannogo-teksta", title: "18 признаков сгенерированного текста" },
         { href: "/blog/ii-kontent-i-pravila-poiska", title: "ИИ-контент и поиск: что разрешено" },
-        { href: "/blog/title-i-description-normy-dliny-primery", title: "Title и description: нормы длины и примеры" },
         { href: "/instrumenty/audit-stranitsy", title: "Аудит страницы сайта" },
       ]}
       cta="Нужна проверка всех статей сайта?"

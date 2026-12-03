@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { PLANS, formatRub } from "@/lib/site";
+import { PLANS, SITE, formatRub } from "@/lib/site";
 import { Icon } from "./Icons";
 import { Ico, PlatformDots } from "./kabinet/icons";
 
@@ -91,7 +91,11 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
         Нужно больше?{" "}
         <Link href="/demo" className="font-medium underline-offset-2 hover:underline">
           Написать в продажи
-        </Link>
+        </Link>{" "}
+        или письмом на{" "}
+        <a href={`mailto:${SITE.salesEmail}`} className="font-medium underline-offset-2 hover:underline">
+          {SITE.salesEmail}
+        </a>
       </p>
     </div>
   );

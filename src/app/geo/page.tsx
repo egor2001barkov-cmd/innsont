@@ -147,7 +147,7 @@ export default function Page() {
                 desc: "Голос и карточка организации, очень локально",
               },
               {
-                href: "/geo/vs-seo",
+                href: "/blog/geo-protiv-seo-chto-meniaetsia-v-2026",
                 name: "GEO и SEO вместе",
                 desc: "Почему нельзя закрыть только один слой",
               },
