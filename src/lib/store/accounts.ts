@@ -284,6 +284,7 @@ export function refundSpend(acc: Account, kind: SpendKind, amount = 1) {
   if (kind === "prompt") acc.counters.promptsUsed = Math.max(0, acc.counters.promptsUsed - amount);
   else if (kind === "article") acc.counters.articlesUsed = Math.max(0, acc.counters.articlesUsed - amount);
   else acc.counters.auditsUsed = Math.max(0, acc.counters.auditsUsed - amount);
+  if (!acc.paid) acc.counters.freeQueriesUsed = Math.max(0, acc.counters.freeQueriesUsed - amount);
   saveAccount(acc);
 }
 
