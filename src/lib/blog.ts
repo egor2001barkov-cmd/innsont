@@ -90,11 +90,15 @@ import { post as priznakiTeksta } from "./posts/priznaki-sgenerirovannogo-teksta
 import { post as vypalaIzPoiska } from "./posts/stranica-vypala-iz-poiska";
 import { post as geoChtoEto } from "./posts/geo-prodvizhenie-chto-eto";
 import { post as aeoChtoEto } from "./posts/aeo-optimizaciya-chto-eto";
+import { post as geoSkolkoStoit } from "./posts/skolko-stoit-geo-prodvizhenie";
+import { post as seoPlatformy } from "./posts/seo-platformy-rossii-sravnenie";
 
 export const POSTS: Post[] = [
   // Свежие материалы вперёд
   geoChtoEto,
   aeoChtoEto,
+  geoSkolkoStoit,
+  seoPlatformy,
   ochelovechivanie,
   priznakiTeksta,
   vypalaIzPoiska,
@@ -213,11 +217,13 @@ const RELATED: Record<string, string[]> = {
   "robots-txt-dlya-yandex-i-google-primery": ["clean-param-chto-eto-i-kak-napisat", "kak-proverit-zakryat-li-sayt-ot-indeksacii", "kak-dobavit-sayt-v-vebmaster-poshagovo"],
   "clean-param-chto-eto-i-kak-napisat": ["robots-txt-dlya-yandex-i-google-primery", "kak-proverit-i-uvelichit-indeksaciyu-sayta", "kak-proverit-zakryat-li-sayt-ot-indeksacii"],
   "kak-proverit-i-uvelichit-indeksaciyu-sayta": ["kak-proverit-zakryat-li-sayt-ot-indeksacii", "yandex-vebmaster-instrumenty", "indexnow-kak-podklyuchit"],
-  "skolko-stoit-seo-v-2026": ["insont-ili-agentstvo", "kak-vybrat-seo-podryadchika", "topvisor-ili-megaindex"],
+  "skolko-stoit-seo-v-2026": ["skolko-stoit-geo-prodvizhenie", "insont-ili-agentstvo", "kak-vybrat-seo-podryadchika"],
   "insont-ili-agentstvo": ["skolko-stoit-seo-v-2026", "kak-vybrat-seo-podryadchika", "keys-so-ili-vebmaster"],
   "kak-vybrat-seo-podryadchika": ["insont-ili-agentstvo", "skolko-stoit-seo-v-2026", "brendovye-zaprosy-i-iks"],
-  "topvisor-ili-megaindex": ["keys-so-ili-vebmaster", "skolko-stoit-seo-v-2026", "insont-ili-agentstvo"],
-  "keys-so-ili-vebmaster": ["topvisor-ili-megaindex", "insont-ili-agentstvo", "skolko-stoit-seo-v-2026"],
+  "topvisor-ili-megaindex": ["seo-platformy-rossii-sravnenie", "keys-so-ili-vebmaster", "skolko-stoit-seo-v-2026"],
+  "keys-so-ili-vebmaster": ["seo-platformy-rossii-sravnenie", "topvisor-ili-megaindex", "analiz-konkurentov-v-poiske"],
+  "seo-platformy-rossii-sravnenie": ["keys-so-ili-vebmaster", "topvisor-ili-megaindex", "skolko-stoit-seo-v-2026"],
+  "skolko-stoit-geo-prodvizhenie": ["geo-prodvizhenie-chto-eto", "kak-izmerit-roi-ii-vidimosti", "skolko-stoit-seo-v-2026"],
   "kak-ponyat-chto-filtr-yandeksa": ["beloe-seo-chto-eto", "kommercheskie-faktory-chek-list", "brendovye-zaprosy-i-iks"],
   "brendovye-zaprosy-i-iks": ["kak-ponyat-chto-filtr-yandeksa", "kommercheskie-faktory-chek-list", "geozaprosy-i-regionalnoe-prodvizhenie"],
   "geozaprosy-i-regionalnoe-prodvizhenie": ["wordstat-instrukciya-s-chastotoy", "kommercheskie-faktory-chek-list", "wordstat-istoriya-zaprosov-sezonost"],
@@ -232,7 +238,7 @@ const RELATED: Record<string, string[]> = {
   "ssylki-dlya-novogo-sayta": ["beloe-seo-chto-eto", "skolko-stoit-seo-v-2026", "brendovye-zaprosy-i-iks"],
   "seo-dlya-kliniki-mediciny": ["kommercheskie-faktory-chek-list", "mikrorazmetka-schema-org-2026", "beloe-seo-chto-eto"],
   "ctr-snipeta-uvelichit-kliki": ["title-i-description-normy-dliny-primery", "search-console-dlya-russkogo-saita", "metrika-dlya-seo-celeji-povedenie"],
-  "analiz-konkurentov-v-poiske": ["topvisor-ili-megaindex", "keys-so-ili-vebmaster", "kanibalizaciya-klyuchevyh-zaprosov"],
+  "analiz-konkurentov-v-poiske": ["topvisor-ili-megaindex", "keys-so-ili-vebmaster", "seo-platformy-rossii-sravnenie"],
   "redirekty-301-302-308-rukovodstvo": ["canonical-teg-pravilno", "kak-proverit-i-uvelichit-indeksaciyu-sayta", "tehnicheskiy-audit-saita-samostoyatelno"],
   "canonical-teg-pravilno": ["filtry-i-fasety-kataloga-seo", "paginaciya-seo-pravila", "duplikaty-kontenta-diagnostika"],
   "paginaciya-seo-pravila": ["filtry-i-fasety-kataloga-seo", "seo-internet-magazina-2026", "skorost-saita-ttfb-lcp-cls"],
@@ -256,7 +262,7 @@ const RELATED: Record<string, string[]> = {
   "ochelovechivanie-teksta-ii": ["priznaki-sgenerirovannogo-teksta", "ii-kontent-i-pravila-poiska", "title-i-description-normy-dliny-primery"],
   "priznaki-sgenerirovannogo-teksta": ["ochelovechivanie-teksta-ii", "ii-kontent-i-pravila-poiska", "kontent-plan-na-kvartal"],
   "stranica-vypala-iz-poiska": ["kak-proverit-zakryat-li-sayt-ot-indeksacii", "kak-proverit-i-uvelichit-indeksaciyu-sayta", "indexnow-kak-podklyuchit"],
-  "geo-prodvizhenie-chto-eto": ["aeo-optimizaciya-chto-eto", "geo-protiv-seo-chto-meniaetsia-v-2026", "kak-izmerit-roi-ii-vidimosti"],
+  "geo-prodvizhenie-chto-eto": ["skolko-stoit-geo-prodvizhenie", "aeo-optimizaciya-chto-eto", "geo-protiv-seo-chto-meniaetsia-v-2026"],
   "aeo-optimizaciya-chto-eto": ["geo-prodvizhenie-chto-eto", "geo-protiv-seo-chto-meniaetsia-v-2026", "kak-popast-v-otvety-gigachat"],
 };
 

@@ -388,7 +388,7 @@ export const SEO_NOV_DEEP: Record<string, DeepExtra> = {
     ],
     related: [
       { href: "/seo/vs-semrush", title: "INSONT и Semrush" },
-      { href: "/seo/vs-keys-so", title: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", title: "Keys.so: тарифы и альтернативы" },
       { href: "/kompaniya", title: "О компании" },
     ],
   },

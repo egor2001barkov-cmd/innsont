@@ -22,6 +22,8 @@ const CANIBAL_REDIRECTS: { from: string; to: string }[] = [
   // одна тема — одна страница (аудит 26.11.2026, М12): посадочные с тем же заголовком, что у статей, склеены со статьями
   { from: "/geo/vs-seo", to: "/blog/geo-protiv-seo-chto-meniaetsia-v-2026" },
   { from: "/seo/vs-agentstvo", to: "/blog/insont-ili-agentstvo" },
+  // страница сравнения склеена с расширенной статьёй о Keys.so (аудит 26.11.2026, М12)
+  { from: "/seo/vs-keys-so", to: "/blog/keys-so-ili-vebmaster" },
 ];
 
 const nextConfig: NextConfig = {

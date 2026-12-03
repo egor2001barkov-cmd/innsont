@@ -23,4 +23,5 @@ export const REDIRECTED_PATHS: ReadonlySet<string> = new Set([
   // одна тема — одна страница (аудит 26.11.2026, М12)
   "/geo/vs-seo",
   "/seo/vs-agentstvo",
+  "/seo/vs-keys-so",
 ]);

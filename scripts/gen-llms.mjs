@@ -12,9 +12,17 @@ const { llmsShortText } = await import("../src/lib/llms-site.ts");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const text = llmsShortText();
 writeFileSync(path.join(root, "public", "llms.txt"), text, "utf-8");
-const STALE = /insont\.ru\/(?:seo\/(?:robots-txt|posadochnye|vebmaster|search-console|kommercheskie-faktory|tekhnicheskiy-audit|mikrorazmetka|semantika-wordstat|skolko-stoit|regionalnoe-prodvizhenie|glossariy|prodvizhenie-sayta|prodvizhenie|raskrutka-sayta)|geo\/kak-popast-v-gigachat)(?=[)/\s]|$)/g;
-const links = (text.match(/\]\(https?:\/\//g) || []).length;
-const stale = (text.match(STALE) || []).length;
+// Старым считается любой адрес из единого списка перенаправлений (src/lib/redirected.ts)
+const { REDIRECTED_PATHS } = await import("../src/lib/redirected.ts");
+const linkedPaths = [...text.matchAll(/\]\(https?:\/\/[^)\s]+/g)].map((m) => {
+  try {
+    return new URL(m[0].slice(2)).pathname;
+  } catch {
+    return "";
+  }
+});
+const stale = linkedPaths.filter((p) => REDIRECTED_PATHS.has(p)).length;
+const links = linkedPaths.length;
 const featured = (text.match(/\]\(https:\/\/insont\.ru\/blog\/[^)]+\)/g) || []).length;
 console.log(`public/llms.txt: ${Buffer.byteLength(text, "utf8")} байт, ссылок ${links} (статей ${featured}), старых адресов ${stale}`);
 if (stale) process.exitCode = 1;

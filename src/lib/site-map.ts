@@ -113,7 +113,7 @@ export const SITE_SECTIONS: SiteSection[] = [
       { href: "/blog/skolko-stoit-seo-v-2026", name: "Сколько стоит SEO" },
       { href: "/seo/pochemu-net-v-tope", name: "Почему нет в топе" },
       { href: "/blog/insont-ili-agentstvo", name: "INSONT или агентство" },
-      { href: "/seo/vs-keys-so", name: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", name: "Keys.so: тарифы и альтернативы" },
       { href: "/seo/vs-megaindex", name: "INSONT и MegaIndex" },
       { href: "/seo/vs-topvisor", name: "INSONT и Топвизор" },
       { href: "/blog/yandex-vebmaster-instrumenty", name: "Яндекс Вебмастер" },

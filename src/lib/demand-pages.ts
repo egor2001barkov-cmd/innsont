@@ -604,7 +604,7 @@ export const DEMAND_PAGES: RichPageData[] = [
       },
     ],
     related: [
-      { href: "/seo/vs-keys-so", title: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", title: "Keys.so: тарифы и альтернативы" },
       { href: "/seo/vs-topvisor", title: "INSONT и Топвизор" },
       { href: "/seo/vs-semrush", title: "INSONT и Semrush" },
       { href: "/tseny", title: "Тарифы" },
@@ -675,7 +675,7 @@ export const DEMAND_PAGES: RichPageData[] = [
     ],
     related: [
       { href: "/seo/vs-megaindex", title: "INSONT и MegaIndex" },
-      { href: "/seo/vs-keys-so", title: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", title: "Keys.so: тарифы и альтернативы" },
       { href: "/platforma/monitoring-vidimosti", title: "Мониторинг видимости" },
       { href: "/tseny", title: "Тарифы" },
     ],

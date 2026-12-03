@@ -117,7 +117,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
   },
   "/blog/keys-so-ili-vebmaster": {
     description:
-      "Что умеет Keys.so и чего нет в бесплатных Вебмастере и Search Console: таблица функций, цены, альтернативы и правило выбора по этапу.",
+      "Тарифы Keys.so на декабрь 2026: 5 300, 9 300 и 34 900 ₽ в месяц, бесплатный проект с 1 000 проверок позиций, отличия от панелей поисковиков, альтернативы.",
   },
   "/blog/modeli-upominayut-konkurentov-chto-delat": {
     description:

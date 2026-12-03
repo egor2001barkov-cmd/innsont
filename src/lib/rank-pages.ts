@@ -426,7 +426,7 @@ export const EXTRA_SEO_PAGES: RichPageData[] = [
       },
     ],
     related: [
-      { href: "/seo/vs-keys-so", title: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", title: "Keys.so: тарифы и альтернативы" },
       { href: "/seo/vs-semrush", title: "INSONT и Semrush" },
       { href: "/kompaniya", title: "О компании" },
       { href: "/tseny", title: "Тарифы" },
@@ -493,7 +493,7 @@ export const EXTRA_SEO_PAGES: RichPageData[] = [
       "Semrush Wordstat",
     ],
     related: [
-      { href: "/seo/vs-keys-so", title: "INSONT и Keys.so" },
+      { href: "/blog/keys-so-ili-vebmaster", title: "Keys.so: тарифы и альтернативы" },
       { href: "/seo/vs-megaindex", title: "INSONT и MegaIndex" },
       { href: "/seo/vs-topvisor", title: "INSONT и Топвизор" },
       { href: "/seo/vs-writesonic", title: "INSONT и Writesonic" },

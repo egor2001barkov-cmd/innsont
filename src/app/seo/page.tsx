@@ -369,7 +369,7 @@ export default function Page() {
               { href: "/seo/vs-semrush", name: "INSONT и Semrush" },
               { href: "/blog/skolko-stoit-seo-v-2026", name: "Сколько стоит SEO" },
               { href: "/blog/insont-ili-agentstvo", name: "Кабинет или агентство" },
-              { href: "/seo/vs-keys-so", name: "INSONT и Keys.so" },
+              { href: "/blog/keys-so-ili-vebmaster", name: "Keys.so: тарифы и альтернативы" },
               { href: "/slovar", name: "Глоссарий" },
             ].map((it) => (
               <li key={it.href} className="border-b border-line">
