@@ -34,26 +34,28 @@ const nextConfig: NextConfig = {
   // линт в next build не выполняется (Next 16 его не запускает).
   typescript: { ignoreBuildErrors: true },
   async redirects() {
+    // statusCode: 301 вместо permanent: true (отдаёт 308): в планах склейки записан 301,
+    // и 301 одинаково понимают Яндекс и Google
     return [
       ...CANIBAL_REDIRECTS.map(({ from, to }) => ({
         source: from,
         destination: to,
-        permanent: true,
+        statusCode: 301,
       })),
       {
         source: "/seo/minusinsk-baden-baden",
         destination: "/seo/pravila-poiska",
-        permanent: true,
+        statusCode: 301,
       },
       {
         source: "/seo/glossariy",
         destination: "/slovar",
-        permanent: true,
+        statusCode: 301,
       },
       {
         source: "/pochemu-innsont",
         destination: "/pochemu-insont",
-        permanent: true,
+        statusCode: 301,
       },
     ];
   },
