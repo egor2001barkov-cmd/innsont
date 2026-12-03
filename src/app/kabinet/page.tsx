@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { PricingCards } from "@/components/kabinet/PricingCards";
 import { Ico } from "@/components/kabinet/icons";
 import { useWorkspace } from "@/components/kabinet/useWorkspace";
 import { loadActions } from "@/lib/workspace";
-import { saveSession, type Session } from "@/lib/session";
+import { saveSession, usageOfSession, type Session } from "@/lib/session";
 
 type Stats = {
   metrikaConfigured: boolean;
@@ -56,13 +55,11 @@ export default function KabinetHome() {
 
   if (!ready || !session || !project) return null;
 
-  if (!session.paid) {
-    return <PricingCards session={session} onChange={setSession} expired />;
-  }
-
+  // Бесплатный доступ — рабочий: раньше неоплатившим вместо стола показывалась стена тарифов,
+  // оплатить которые было нельзя (аудит 26.11.2026, H10).
   const actions = loadActions().filter((a) => a.projectId === project.id && a.status !== "Готово");
   const hasMetrika = stats?.metrikaConfigured && stats?.metrika?.totals;
-  const articlesLeft = Math.max(0, plan.limits.articles - session.articlesUsed);
+  const articlesLeft = Math.max(0, usageOfSession(session).articles.limit - session.articlesUsed);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -78,7 +75,7 @@ export default function KabinetHome() {
           <span>
             <span className="block text-[17px] font-bold text-[#111827]">Написать статью</span>
             <span className="mt-0.5 block text-[13px] text-[#6b7280]">
-              Ключ → план → черновик → WP. Осталось {articlesLeft} из {plan.limits.articles}
+              Ключ → план → черновик → WP. Осталось {articlesLeft} из {usageOfSession(session).articles.limit}
             </span>
           </span>
         </Link>
@@ -121,9 +118,9 @@ export default function KabinetHome() {
             sub: `${articles.filter((a) => a.status === "готово").length} готово · ${articles.filter((a) => a.status === "опубликовано").length} опубликовано`,
           },
           {
-            k: "Промпты (месяц)",
-            v: plan.limits.prompts > 10000 ? "безлимит" : `${session.promptsUsed} / ${plan.limits.prompts}`,
-            sub: session.freeQueriesUsed > 0 ? `бесплатных: ${session.freeQueriesUsed}/5` : "",
+            k: "Генерации текста (месяц)",
+            v: `${usageOfSession(session).prompts.used} / ${usageOfSession(session).prompts.limit}`,
+            sub: `статьи ${usageOfSession(session).articles.used}/${usageOfSession(session).articles.limit} · аудиты сайта ${usageOfSession(session).audits.used}/${usageOfSession(session).audits.limit}`,
           },
           {
             k: "Аудит сайта",

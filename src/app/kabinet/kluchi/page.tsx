@@ -8,7 +8,7 @@ import { hostOf } from "@/lib/workspace";
 import { REGIONS, SPHERES, guessSphere, type SphereId } from "@/lib/spheres";
 import type { FoundLanding } from "@/lib/landings";
 import type { WordstatBundle } from "@/lib/wordstat";
-import { consumePrompt } from "@/lib/session";
+import { consumePrompt, limitText, saveSession, type Session } from "@/lib/session";
 
 type Result = {
   phrase: string;
@@ -70,7 +70,7 @@ export default function KeysPage() {
     const used = consumePrompt(session, plan.limits.prompts);
     setSession(used.session);
     if (!used.ok) {
-      setErr(`Лимит промптов тарифа «${plan.name}»: ${plan.limits.prompts}.`);
+      setErr(limitText(session, "prompt"));
       return;
     }
     setBusy(true);
@@ -92,8 +92,14 @@ export default function KeysPage() {
           projectName: project.name,
         }),
       });
-      const data = (await r.json()) as Result & { error?: string };
+      const data = (await r.json()) as Result & { error?: string; profile?: Partial<Session> };
       if (!r.ok) throw new Error(data.error || "Ошибка запроса");
+      // сервер — источник правды по счётчикам лимита
+      if (data.profile && session) {
+        const next = { ...session, ...data.profile } as Session;
+        saveSession(next);
+        setSession(next);
+      }
       setRes(data);
       setPhrase(q);
     } catch (e) {

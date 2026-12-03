@@ -1,12 +1,19 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 
 const DATA_DIR = join(process.cwd(), "data");
 const SESSIONS_DIR = join(DATA_DIR, "sessions");
+const RESET_DIR = join(DATA_DIR, "reset-tokens");
 
 export const SESSION_COOKIE = "insont_sid";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Ссылка сброса пароля живёт полчаса и работает один раз. */
+const RESET_TTL_MS = 30 * 60 * 1000;
+
+function sha256(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
 
 /** Хэш-запись пароля. Исходный пароль не хранится нигде и не пишется в логи. */
 export type PasswordRecord = {
@@ -83,7 +90,7 @@ function sessionPath(sid: string) {
 
 export function createSession(accountId: string): { token: string; record: SessionRecord } {
   const token = randomBytes(32).toString("base64url");
-  const sid = createHash("sha256").update(token).digest("hex");
+  const sid = sha256(token);
   const now = new Date();
   const record: SessionRecord = {
     sid,
@@ -99,7 +106,7 @@ export function createSession(accountId: string): { token: string; record: Sessi
 export function resolveSession(token: string | undefined | null): SessionRecord | null {
   if (!token) return null;
   try {
-    const sid = createHash("sha256").update(token).digest("hex");
+    const sid = sha256(token);
     const record = JSON.parse(readFileSync(sessionPath(sid), "utf8")) as SessionRecord;
     if (new Date(record.expiresAt).getTime() < Date.now()) {
       rmSync(sessionPath(sid), { force: true });
@@ -114,11 +121,85 @@ export function resolveSession(token: string | undefined | null): SessionRecord 
 export function destroySession(token: string | undefined | null) {
   if (!token) return;
   try {
-    const sid = createHash("sha256").update(token).digest("hex");
+    const sid = sha256(token);
     rmSync(sessionPath(sid), { force: true });
   } catch {
     /* уже нет — хорошо */
   }
+}
+
+/** Закрывает все сессии аккаунта — так делает сброс пароля, чтобы украденная сессия не пережила смену. */
+export function destroySessionsOf(accountId: string) {
+  try {
+    for (const name of readdirSync(SESSIONS_DIR)) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const record = JSON.parse(readFileSync(join(SESSIONS_DIR, name), "utf8")) as SessionRecord;
+        if (record.accountId === accountId) rmSync(join(SESSIONS_DIR, name), { force: true });
+      } catch {
+        /* битый файл не мешает */
+      }
+    }
+  } catch {
+    /* каталога сессий ещё нет */
+  }
+}
+
+// --- Сброс пароля ---------------------------------------------------------------
+// На диске лежит только sha256(токен); сам токен уходит исключительно в письме.
+
+export type ResetTokenRecord = { accountId: string; expiresAt: string };
+
+function resetPath(token: string) {
+  return join(RESET_DIR, `${sha256(token)}.json`);
+}
+
+export function createResetToken(accountId: string): string {
+  const token = randomBytes(24).toString("base64url");
+  mkdirSync(RESET_DIR, { recursive: true });
+  // действует только последний запрос: прежние ссылки того же аккаунта гасим
+  try {
+    for (const name of readdirSync(RESET_DIR)) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const record = JSON.parse(readFileSync(join(RESET_DIR, name), "utf8")) as ResetTokenRecord;
+        if (record.accountId === accountId) rmSync(join(RESET_DIR, name), { force: true });
+      } catch {
+        /* битый файл пропускаем */
+      }
+    }
+  } catch {
+    /* пусто */
+  }
+  const record: ResetTokenRecord = { accountId, expiresAt: new Date(Date.now() + RESET_TTL_MS).toISOString() };
+  writeFileSync(resetPath(token), JSON.stringify(record), "utf8");
+  return token;
+}
+
+function readReset(token: string): ResetTokenRecord | null {
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
+  try {
+    const record = JSON.parse(readFileSync(resetPath(token), "utf8")) as ResetTokenRecord;
+    if (new Date(record.expiresAt).getTime() < Date.now()) {
+      rmSync(resetPath(token), { force: true });
+      return null;
+    }
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+/** Проверяет ссылку, не расходуя её (для экрана «задайте новый пароль»). */
+export function peekResetToken(token: string) {
+  return readReset(token);
+}
+
+/** Расходует ссылку: второй раз тот же токен не сработает. */
+export function consumeResetToken(token: string): ResetTokenRecord | null {
+  const record = readReset(token);
+  if (record) rmSync(resetPath(token), { force: true });
+  return record;
 }
 
 // --- Ограничение частоты запросов ---------------------------------------------

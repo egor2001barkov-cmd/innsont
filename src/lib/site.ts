@@ -25,6 +25,14 @@ export const SITE = {
 export const EXTRA_USER = 1490;
 export const ARTICLE_PACK = 2490;
 
+/**
+ * Бесплатный доступ после регистрации (без карты): лимиты в календарный месяц на каждый
+ * вид работы. Прежний общий счётчик «5 запросов на всё» заводил в тупик: оплатить тариф
+ * было нельзя, а сообщение предлагало «смените план» (аудит 26.11.2026, H10).
+ */
+export const FREE_LIMITS = { articles: 3, audits: 10, prompts: 20 } as const;
+export const FREE_PLAN_NAME = "Бесплатный";
+
 export const PLANS = [
   {
     id: "starter",

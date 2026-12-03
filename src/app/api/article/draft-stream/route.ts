@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, badRequest, unauthorized } from "@/lib/api";
+import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, saveAccount, trySpend } from "@/lib/store/accounts";
 import { draftPromptSet, stripMarkdownTables, type ArticlePlan } from "@/lib/article";
 import { humanizeArticle } from "@/lib/humanizer-llm";
@@ -35,15 +35,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Потоковая генерация доступна только с DeepSeek" }, { status: 503 });
   }
 
-  // Черновик стоит 2 промпта — как и в обычном /draft.
+  // Черновик стоит 2 генерации — как и в обычном /draft.
   for (let i = 0; i < 2; i++) {
     const spend = trySpend(acc, "prompt");
-    if (!spend.ok) {
-      return NextResponse.json(
-        { error: `Лимит промптов тарифа: ${spend.limit}. Дождитесь следующего месяца или смените план.` },
-        { status: 402 },
-      );
-    }
+    if (!spend.ok) return limitReached(acc, "prompt", spend);
   }
 
   const prompts = draftPromptSet(plan, ctx);

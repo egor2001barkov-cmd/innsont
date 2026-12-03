@@ -1,60 +1,31 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { PLANS, formatRub } from "@/lib/site";
-import { saveSession, type Session } from "@/lib/session";
-import { Ico, PlatformDots } from "./icons";
+import type { Session } from "@/lib/session";
+import { Ico } from "./icons";
 
-export function PricingCards({
-  session,
-  onChange,
-  expired = false,
-}: {
-  session: Session;
-  onChange: (s: Session) => void;
-  expired?: boolean;
-}) {
-  const [period, setPeriod] = useState<"monthly" | "annual">(session.billing);
+/** Карточки тарифов в кабинете: кнопка ведёт на заявку счёта, текущий тариф — с датой окончания. */
+export function PricingCards({ session }: { session: Session }) {
+  const [period, setPeriod] = useState<"monthly" | "annual">(session.billing === "annual" ? "annual" : "monthly");
   const [open, setOpen] = useState<string | null>(null);
-
-  function price(p: (typeof PLANS)[number]) {
-    if (period === "annual") return Math.round(p.priceMonthly * 0.8);
-    return p.priceMonthly;
-  }
-
-  function select(id: Session["plan"]) {
-    const next = {
-      ...session,
-      plan: id,
-      billing: period,
-      paid: true,
-      paymentFailed: false,
-    };
-    saveSession(next);
-    onChange(next);
-  }
 
   return (
     <div>
-      {expired && (
-        <div className="text-center">
-          <h2 className="text-[32px] font-semibold tracking-tight text-[#111827]">Срок тарифа истёк</h2>
-          <p className="mt-2 text-[15px] text-[#6b7280]">Выберите план, чтобы продолжить работу в INSONT</p>
-        </div>
-      )}
-
-      <div className="ws-plan-period mt-8">
+      <div className="ws-plan-period">
         <button type="button" className={period === "monthly" ? "is-on" : ""} onClick={() => setPeriod("monthly")}>
           Ежемесячно
         </button>
         <button type="button" className={period === "annual" ? "is-on" : ""} onClick={() => setPeriod("annual")}>
-          Год <span className="ws-plan-off">−20%</span>
+          Год <span className="ws-plan-off">−10%</span>
         </button>
       </div>
 
       <div className="mx-auto mt-8 grid max-w-5xl gap-4 md:grid-cols-3">
         {PLANS.map((p) => {
-          const current = session.plan === p.id && session.paid;
+          const price = period === "annual" ? p.priceAnnual : p.priceMonthly;
+          const current = session.paid && session.plan === p.id;
           return (
             <div key={p.id} className={`ws-plan ${p.popular ? "is-popular" : ""}`}>
               <div className="flex items-start justify-between">
@@ -66,34 +37,36 @@ export function PricingCards({
                 )}
               </div>
               <div className="ws-plan-price">
-                <b>{formatRub(price(p))}</b>
+                <b>{formatRub(price)}</b>
                 <span>/мес</span>
               </div>
-              <button className="ws-plan-btn" onClick={() => select(p.id)}>
-                {current ? "Текущий" : "Выбрать"}
-              </button>
+              {current ? (
+                <button type="button" className="ws-plan-btn" disabled>
+                  Текущий{session.paidUntil ? ` · до ${session.paidUntil.slice(0, 10)}` : ""}
+                </button>
+              ) : (
+                <Link href={`/oplata?plan=${p.id}&period=${period === "annual" ? "annual" : "monthly"}`} className="ws-plan-btn">
+                  Запросить счёт
+                </Link>
+              )}
               <div className="ws-plan-rows">
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="chat" className="h-4 w-4" /> Промпты
+                    <Ico name="chat" className="h-4 w-4" /> Генерации текста
                   </span>
                   <b>{p.limits.prompts}</b>
                 </div>
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="folder" className="h-4 w-4" /> Проекты
+                    <Ico name="folder" className="h-4 w-4" /> Статьи в месяц
                   </span>
-                  <b>{p.limits.projects}</b>
+                  <b>{p.limits.articles}</b>
                 </div>
                 <div className="ws-plan-row">
                   <span>
-                    <Ico name="zap" className="h-4 w-4" /> Задачи
+                    <Ico name="zap" className="h-4 w-4" /> Аудиты сайта
                   </span>
-                  <b>{p.limits.actionItems ? "Да" : "Нет"}</b>
-                </div>
-                <div className="ws-plan-plats mt-3">Площадки в тарифе</div>
-                <div className="mt-2">
-                  <PlatformDots />
+                  <b>{p.limits.audits}</b>
                 </div>
                 <button
                   type="button"
@@ -114,11 +87,8 @@ export function PricingCards({
           );
         })}
       </div>
-      <p className="mt-8 text-center text-[14px] text-[#ea580c]">
-        Нужно больше?{" "}
-        <a href="mailto:sales@insont.ru" className="font-medium underline-offset-2 hover:underline">
-          Написать в продажи
-        </a>
+      <p className="mt-8 text-center text-[14px] text-[#4b5563]">
+        Оплата по счёту для юрлиц и ИП: заявка → счёт на почту → тариф активируется после оплаты. Автосписания нет.
       </p>
     </div>
   );

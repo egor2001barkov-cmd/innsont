@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, resolveSession } from "@/lib/auth";
-import { findById, type Account } from "@/lib/store/accounts";
+import { findById, limitMessage, type Account, type SpendKind, type SpendResult } from "@/lib/store/accounts";
 
 /** Достаёт аккаунт из cookie-сессии. null — если не авторизован. */
 export function currentAccount(req: Request): Account | null {
@@ -18,6 +18,14 @@ export function unauthorized() {
 
 export function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
+}
+
+/** Ответ 402 у исчерпанного лимита: что кончилось, когда откроется и куда идти за тарифом. */
+export function limitReached(acc: Account, kind: SpendKind, res: Extract<SpendResult, { ok: false }>) {
+  return NextResponse.json(
+    { error: limitMessage(acc, kind, res), limit: res.limit, used: res.used, free: res.free, next: "/kabinet/tarify" },
+    { status: 402 },
+  );
 }
 
 export function cookieOptions(maxAgeSec = 30 * 24 * 3600) {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, badRequest, unauthorized } from "@/lib/api";
+import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, trySpend } from "@/lib/store/accounts";
 import { auditInternalLinks, buildLinkCampaign } from "@/lib/internal-links";
 
@@ -30,12 +30,7 @@ export async function POST(req: Request) {
   const mode = String(body.mode || "audit") === "campaign" ? "campaign" : "audit";
 
   const spend = trySpend(acc, "audit");
-  if (!spend.ok) {
-    return NextResponse.json(
-      { error: `Лимит проверок тарифа: ${spend.limit}. Дождитесь следующего месяца или смените план.` },
-      { status: 402 },
-    );
-  }
+  if (!spend.ok) return limitReached(acc, "audit", spend);
 
   const opts = {
     maxPages: Number(body.maxPages) || 40,

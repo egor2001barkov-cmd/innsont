@@ -1,7 +1,5 @@
-import { PLANS } from "@/lib/site";
+import { FREE_LIMITS, FREE_PLAN_NAME, PLANS } from "@/lib/site";
 import { makeRefCode, scaleLimit } from "@/lib/referral";
-
-export const FREE_QUERIES = 5;
 
 export const DEV_EMAILS = ["egor.freeman@yandex.ru"];
 
@@ -18,9 +16,13 @@ export type Session = {
   plan: PlanId;
   billing: "monthly" | "annual";
   articlesUsed: number;
+  auditsUsed: number;
+  /** Суммарно списано на бесплатном доступе за месяц (справочно, лимиты считаются по видам работ). */
   freeQueriesUsed: number;
   promptsUsed: number;
   paid: boolean;
+  /** До какой даты оплачен тариф (ISO) или пусто. */
+  paidUntil: string;
   paymentFailed: boolean;
   failedAmount: number;
   createdAt: string;
@@ -46,17 +48,8 @@ export type TeamMember = {
   role: "владелец" | "редактор" | "просмотр";
 };
 
-export type Invoice = {
-  id: string;
-  date: string;
-  title: string;
-  amount: number;
-  status: "оплачен" | "ожидает" | "черновик";
-};
-
 const KEY = "insont.session";
 const TEAM = "insont.team";
-const BILLS = "insont.invoices";
 
 export function emptySession(partial: Partial<Session> & Pick<Session, "email">): Session {
   const dev = isDevAccount(partial.email);
@@ -66,10 +59,12 @@ export function emptySession(partial: Partial<Session> & Pick<Session, "email">)
     plan: dev ? "growth" : partial.plan || "starter",
     billing: partial.billing || "monthly",
     articlesUsed: dev ? 0 : partial.articlesUsed ?? 0,
-    freeQueriesUsed: 0,
+    auditsUsed: dev ? 0 : partial.auditsUsed ?? 0,
+    freeQueriesUsed: partial.freeQueriesUsed ?? 0,
     promptsUsed: dev ? 0 : partial.promptsUsed ?? 0,
     paid: dev ? true : partial.paid ?? false,
-    paymentFailed: dev ? false : (partial.paymentFailed ?? !partial.paid),
+    paidUntil: partial.paidUntil || "",
+    paymentFailed: dev ? false : (partial.paymentFailed ?? false),
     failedAmount: partial.failedAmount ?? 3990,
     createdAt: partial.createdAt || new Date().toISOString(),
     phone: partial.phone || "",
@@ -135,54 +130,68 @@ export function saveTeam(members: TeamMember[]) {
   localStorage.setItem(TEAM, JSON.stringify(members));
 }
 
-export function loadInvoices(planName: string, amount: number): Invoice[] {
-  if (typeof window === "undefined") return [];
-  const raw = localStorage.getItem(BILLS);
-  if (raw) {
-    try {
-      return JSON.parse(raw) as Invoice[];
-    } catch {
-      /* fallthrough */
-    }
+/** Вид работы — те же три счётчика, что и в лимитах на сервере. */
+export type SpendKind = "prompt" | "article" | "audit";
+
+export type UsageLine = { used: number; limit: number };
+
+export type Usage = {
+  free: boolean;
+  planName: string;
+  articles: UsageLine;
+  audits: UsageLine;
+  prompts: UsageLine;
+  paidUntil: string;
+};
+
+const KIND_LABEL: Record<SpendKind, { one: string; many: string }> = {
+  prompt: { one: "генерация текста", many: "генераций текста" },
+  article: { one: "статья", many: "статей" },
+  audit: { one: "аудит", many: "аудитов" },
+};
+
+const KIND_KEY: Record<SpendKind, "prompts" | "articles" | "audits"> = {
+  prompt: "prompts",
+  article: "articles",
+  audit: "audits",
+};
+
+/** Остаток по каждому виду работы: бесплатный доступ — по FREE_LIMITS, тариф — по лимитам плана. */
+export function usageOfSession(s: Session | null): Usage {
+  const dev = s ? isDevAccount(s.email) : false;
+  const plan = planForSession(s);
+  const free = Boolean(s) && !dev && !s!.paid;
+  const line = (kind: "articles" | "audits" | "prompts"): UsageLine => ({
+    used: (kind === "articles" ? s?.articlesUsed : kind === "audits" ? s?.auditsUsed : s?.promptsUsed) ?? 0,
+    limit: free ? FREE_LIMITS[kind] : plan.limits[kind],
+  });
+  return {
+    free,
+    planName: dev ? "Разработчик" : free ? FREE_PLAN_NAME : plan.name,
+    articles: line("articles"),
+    audits: line("audits"),
+    prompts: line("prompts"),
+    paidUntil: s?.paidUntil || "",
+  };
+}
+
+/** Текст у исчерпанного лимита — тот же смысл, что в ответе сервера (limitMessage). */
+export function limitText(s: Session | null, kind: SpendKind) {
+  const u = usageOfSession(s);
+  const { used, limit } = u[KIND_KEY[kind]];
+  const label = KIND_LABEL[kind].many;
+  if (u.free) {
+    return `Бесплатный лимит на этот месяц исчерпан: ${label} ${used} из ${limit}. Новый лимит откроется в следующем месяце. Чтобы продолжить сейчас, запросите счёт на тариф в разделе «Тарифы».`;
   }
-  const now = new Date();
-  const prev = new Date(now);
-  prev.setMonth(now.getMonth() - 1);
-  const seed: Invoice[] = [
-    {
-      id: "INV-1003",
-      date: now.toISOString().slice(0, 10),
-      title: `Тариф «${planName}»`,
-      amount,
-      status: "ожидает",
-    },
-    {
-      id: "INV-1002",
-      date: prev.toISOString().slice(0, 10),
-      title: `Тариф «${planName}»`,
-      amount,
-      status: "оплачен",
-    },
-  ];
-  localStorage.setItem(BILLS, JSON.stringify(seed));
-  return seed;
+  return `Лимит тарифа «${u.planName}» на этот месяц исчерпан: ${label} ${used} из ${limit}. Новый лимит откроется в следующем месяце.`;
 }
 
-export function saveInvoices(items: Invoice[]) {
-  localStorage.setItem(BILLS, JSON.stringify(items));
-}
-
-export function queriesLeft(s: Session) {
-  if (s.paid) return Infinity;
-  return Math.max(0, FREE_QUERIES - s.freeQueriesUsed);
-}
-
-export function consumeQuery(s: Session): { ok: true; session: Session } | { ok: false; session: Session } {
-  if (isDevAccount(s.email) || s.paid) return { ok: true, session: s };
-  if (s.freeQueriesUsed >= FREE_QUERIES) return { ok: false, session: s };
-  const next = emptySession({ ...s, freeQueriesUsed: s.freeQueriesUsed + 1 });
-  saveSession(next);
-  return { ok: true, session: next };
+/** Строка для шапки кабинета: сколько использовано по каждому виду работы. */
+export function usageShort(s: Session | null) {
+  const u = usageOfSession(s);
+  if (u.planName === "Разработчик") return "Без лимита";
+  const parts = `статьи ${u.articles.used}/${u.articles.limit} · аудиты ${u.audits.used}/${u.audits.limit} · генерации ${u.prompts.used}/${u.prompts.limit}`;
+  return u.free ? `Бесплатно: ${parts}` : `«${u.planName}»: ${parts}`;
 }
 
 export function seedDemoSession(partial: Partial<Session> & Pick<Session, "email">): Session {
@@ -203,13 +212,12 @@ export function seedDemoSession(partial: Partial<Session> & Pick<Session, "email
   });
 }
 
+/** Клиентская проверка перед запросом: бесплатный доступ — по FREE_LIMITS, тариф — по лимиту плана. */
 export function consumePrompt(s: Session, limit: number): { ok: true; session: Session } | { ok: false; session: Session } {
   if (isDevAccount(s.email)) return { ok: true, session: s };
-  if (!s.paid) {
-    return consumeQuery(s);
-  }
-  if (s.promptsUsed >= limit) return { ok: false, session: s };
-  const next = emptySession({ ...s, promptsUsed: s.promptsUsed + 1 });
+  const cap = s.paid ? limit : FREE_LIMITS.prompts;
+  if (s.promptsUsed >= cap) return { ok: false, session: s };
+  const next = emptySession({ ...s, promptsUsed: s.promptsUsed + 1, freeQueriesUsed: s.paid ? s.freeQueriesUsed : s.freeQueriesUsed + 1 });
   saveSession(next);
   return { ok: true, session: next };
 }

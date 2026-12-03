@@ -25,10 +25,12 @@ async function post<T>(url: string, body: unknown): Promise<ApiResult<T>> {
 function rememberProfile(profile: Partial<Session> & Pick<Session, "email">) {
   const session = emptySession({
     ...profile,
-    // сервер — источник правды по счётчикам и плану
+    // сервер — источник правды по счётчикам, плану и дате оплаченного периода
     articlesUsed: profile.articlesUsed ?? 0,
+    auditsUsed: profile.auditsUsed ?? 0,
     promptsUsed: profile.promptsUsed ?? 0,
     freeQueriesUsed: profile.freeQueriesUsed ?? 0,
+    paidUntil: profile.paidUntil || "",
   });
   saveSession(session);
   return session;

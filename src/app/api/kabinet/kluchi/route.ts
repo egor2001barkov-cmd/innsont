@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { currentAccount, limitReached, unauthorized } from "@/lib/api";
+import { publicProfile, trySpend } from "@/lib/store/accounts";
 import { findCompetitorLandings } from "@/lib/landings";
 import { guessSphere, sphereById, type Competitor } from "@/lib/spheres";
 import {
@@ -11,6 +13,10 @@ import {
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  // Сбор ключей тратит лимит генераций и платный токен Вордстата — только для вошедших.
+  const acc = currentAccount(req);
+  if (!acc) return unauthorized();
+
   const body = (await req.json().catch(() => ({}))) as {
     phrase?: string;
     sphere?: string;
@@ -24,6 +30,9 @@ export async function POST(req: Request) {
   if (phrase.length < 2) {
     return NextResponse.json({ error: "Введите запрос от 2 символов" }, { status: 400 });
   }
+
+  const spend = trySpend(acc, "prompt");
+  if (!spend.ok) return limitReached(acc, "prompt", spend);
 
   const sphereId = body.sphere || guessSphere(body.projectHost || "", body.projectName || "");
   const sphere = sphereById(sphereId);
@@ -66,5 +75,6 @@ export async function POST(req: Request) {
     wordstatLive: wordstat.source === "wordstat",
     wordstatError,
     landings,
+    profile: publicProfile(spend.acc),
   });
 }

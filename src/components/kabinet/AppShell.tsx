@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { formatRub } from "@/lib/site";
 import { clearSession, isDevAccount, loadSession, planForSession, saveSession, type Session } from "@/lib/session";
 import { apiLogout, apiMe, migrateLocalContentOnce } from "@/lib/client-auth";
 import {
@@ -121,7 +120,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
   const [q, setQ] = useState("");
   const [toast, setToast] = useState("");
 
@@ -207,13 +205,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (next[0]) selectProject(next[0].id);
       else window.location.assign("/kabinet/onboarding");
     }
-  }
-
-  function retryPay() {
-    if (!session) return;
-    saveSession({ ...session, paid: true, paymentFailed: false });
-    setSession({ ...session, paid: true, paymentFailed: false });
-    setToast("Оплата прошла, тариф активен");
   }
 
   if (!session) {
@@ -408,18 +399,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {session.paymentFailed && (
+        {session.paymentFailed && !session.paid && (
           <div className="flex flex-wrap items-center gap-3 border-b border-[#fecaca] bg-[#fff7f7] px-5 py-2.5">
             <p className="flex-1 text-[13.5px] text-[#b91c1c]">
-              Платёж {formatRub(session.failedAmount)} не прошёл. Повторите оплату или обновите способ, чтобы
-              пользоваться INSONT.
+              Оплаченный период тарифа закончился. Кабинет работает на бесплатном доступе: 3 статьи, 10 аудитов и 20
+              генераций текста в месяц. Статьи и данные сохранены.
             </p>
-            <button className="text-[13.5px] font-medium text-[#111827]" onClick={() => setPayOpen(true)}>
-              Обновить способ оплаты
-            </button>
-            <button className="ws-btn ws-btn-primary py-1.5 text-[13px]" onClick={retryPay}>
-              Повторить оплату
-            </button>
+            <Link href="/kabinet/tarify" className="ws-btn ws-btn-primary py-1.5 text-[13px]">
+              Запросить счёт
+            </Link>
           </div>
         )}
 
@@ -525,35 +513,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Ico name="plus" className="h-4 w-4" /> Проект
             </Link>
           </div>
-        </div>
-      )}
-
-      {payOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-2xl"
-            onSubmit={(e) => {
-              e.preventDefault();
-              retryPay();
-              setPayOpen(false);
-            }}
-          >
-            <h2 className="text-lg font-semibold">Способ оплаты</h2>
-            <p className="text-[13px] text-[#6b7280]">Карта, СБП или счёт юрлица. Для демо достаточно сохранить.</p>
-            <input className="ws-input" required placeholder="Номер карты" defaultValue="2200 20•• •••• 4418" />
-            <div className="grid grid-cols-2 gap-2">
-              <input className="ws-input" required placeholder="ММ/ГГ" defaultValue="08/28" />
-              <input className="ws-input" required placeholder="CVC" defaultValue="•••" />
-            </div>
-            <div className="flex gap-2 pt-1">
-              <button className="ws-btn ws-btn-primary flex-1" type="submit">
-                Сохранить и оплатить
-              </button>
-              <button className="ws-btn ws-btn-outline" type="button" onClick={() => setPayOpen(false)}>
-                Отмена
-              </button>
-            </div>
-          </form>
         </div>
       )}
 

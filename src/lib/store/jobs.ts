@@ -4,9 +4,9 @@ import { randomUUID } from "crypto";
 import {
   findById,
   getArticle,
-  limitsFor,
   putArticle,
   trySpend,
+  usageOf,
   type Account,
   type Article,
 } from "@/lib/store/accounts";
@@ -95,10 +95,10 @@ export function getJob(jobId: string): BulkJob | null {
   return registry.get(jobId) || null;
 }
 
+/** Строка пакета стоит одну статью и одну генерацию плана: остаток — минимум из двух лимитов. */
 function remainingArticles(acc: Account) {
-  const { articles } = limitsFor(acc);
-  const free = !acc.paid ? 5 - acc.counters.freeQueriesUsed : Infinity;
-  return Math.max(0, Math.min(articles - acc.counters.articlesUsed, free));
+  const usage = usageOf(acc);
+  return Math.max(0, Math.min(usage.articles.limit - usage.articles.used, usage.prompts.limit - usage.prompts.used));
 }
 
 async function runJob(job: BulkJob) {

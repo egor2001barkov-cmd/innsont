@@ -2,39 +2,32 @@
 
 import { PricingCards } from "@/components/kabinet/PricingCards";
 import { useWorkspace } from "@/components/kabinet/useWorkspace";
-import { isDevAccount, saveSession } from "@/lib/session";
+import { isDevAccount } from "@/lib/session";
 
 export default function PlanPage() {
-  const { session, setSession, ready } = useWorkspace();
+  const { session, ready } = useWorkspace();
   if (!ready || !session) return null;
   const dev = isDevAccount(session.email);
 
   return (
     <div className="mx-auto max-w-6xl">
-      {dev && (
+      {dev ? (
         <p className="mb-6 rounded-lg bg-[#111827] px-4 py-3 text-sm text-white">
-          Вход как разработчик: промпты, проекты, статьи, аудиты и центр действий без лимита.
+          Вход как разработчик: лимиты не действуют. Заявки на счёт создавать нельзя.
+        </p>
+      ) : session.paid ? (
+        <p className="mb-6 text-sm text-[#6b7280]">
+          Тариф «{session.plan === "starter" ? "Старт" : session.plan === "basic" ? "Базовый" : "Рост"}» оплачен
+          {session.paidUntil ? ` до ${session.paidUntil.slice(0, 10)}` : ""}. Автопродления нет: когда период
+          закончится, кабинет вернётся на бесплатный доступ, а данные останутся.
+        </p>
+      ) : (
+        <p className="mb-6 text-sm text-[#6b7280]">
+          Сейчас действует бесплатный доступ: 3 статьи, 10 аудитов и 20 генераций текста в месяц. Лимит обновляется в
+          начале каждого месяца. Тариф нужен, когда этого объёма не хватает.
         </p>
       )}
-      {session.paid && !dev ? (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-[#6b7280]">
-            Сейчас: <b>{session.plan === "starter" ? "Старт" : session.plan === "basic" ? "Базовый" : "Рост"}</b>,{" "}
-            {session.billing === "annual" ? "год" : "месяц"}.
-          </p>
-          <button
-            className="text-[13px] text-[#b91c1c]"
-            onClick={() => {
-              const next = { ...session, paid: false, paymentFailed: true };
-              saveSession(next);
-              setSession(next);
-            }}
-          >
-            Отменить подписку
-          </button>
-        </div>
-      ) : null}
-      <PricingCards session={session} onChange={setSession} expired={!session.paid} />
+      <PricingCards session={session} />
     </div>
   );
 }

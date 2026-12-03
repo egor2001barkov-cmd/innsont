@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, unauthorized } from "@/lib/api";
+import { currentAccount, limitReached, unauthorized } from "@/lib/api";
 import { trySpend } from "@/lib/store/accounts";
 import { deepseekComplete, deepseekConfigured } from "@/lib/llm/deepseek";
 import { templateById } from "@/lib/templates";
@@ -134,12 +134,7 @@ export async function POST(req: Request) {
   }
 
   const spend = trySpend(acc, "prompt");
-  if (!spend.ok) {
-    return NextResponse.json(
-      { error: `Лимит промптов тарифа: ${spend.limit}. Дождитесь следующего месяца или смените план.` },
-      { status: 402 },
-    );
-  }
+  if (!spend.ok) return limitReached(acc, "prompt", spend);
 
   const brand = String(body.projectName || "").trim();
   const site = String(body.projectUrl || "").trim();

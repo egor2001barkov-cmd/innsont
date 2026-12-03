@@ -40,6 +40,11 @@ export default function LoginPage() {
           placeholder="Пароль"
           autoComplete="current-password"
         />
+        <p className="mt-3 text-right text-sm">
+          <Link href="/vosstanovlenie-parolya" className="text-muted underline-offset-2 hover:text-orange">
+            Забыли пароль?
+          </Link>
+        </p>
         {err && <p className="mt-3 text-sm text-[#b91c1c]">{err}</p>}
         <button className="btn-primary mt-5 w-full" type="submit" disabled={busy}>
           {busy ? "Проверяем…" : "Войти"}
@@ -47,7 +52,7 @@ export default function LoginPage() {
         <p className="mt-4 text-center text-sm text-muted">
           Нет аккаунта?{" "}
           <Link href="/registratsiya" className="text-orange">
-            5 запросов бесплатно
+            3 статьи и 10 аудитов в месяц бесплатно
           </Link>
         </p>
       </form>

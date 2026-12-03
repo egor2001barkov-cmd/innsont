@@ -6,10 +6,9 @@ import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/Icons";
 import { Wordmark } from "@/components/Wordmark";
 import {
-  FREE_QUERIES,
   clearSession,
   loadSession,
-  queriesLeft,
+  usageShort,
   type Session,
 } from "@/lib/session";
 
@@ -88,11 +87,7 @@ export function KabinetShell({ children }: { children: React.ReactNode }) {
               {session.name} · {session.email}
             </div>
             <div className="flex items-center gap-3 text-sm">
-              <span className="text-muted">
-                {session.paid
-                  ? "Тариф активен"
-                  : `Запросов: ${queriesLeft(session)} из ${FREE_QUERIES}`}
-              </span>
+              <span className="text-muted">{usageShort(session)}</span>
               <Link href="/kabinet/akkaunt" className="font-semibold text-orange">
                 Аккаунт
               </Link>

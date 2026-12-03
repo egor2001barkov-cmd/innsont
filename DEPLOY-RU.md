@@ -191,3 +191,30 @@ Bing Webmaster Tools: сайт добавляется вручную на bing.c
   `curl -s https://insont.ru/api/v1/me` → 401 с кодом `unauthorized`.
 - Вебмастер-эндпоинт использует токен из «Интеграций» аккаунта, а не из запроса:
   чужой ключ не должен открывать чужой кабинет Вебмастера.
+
+## Почта, восстановление пароля и оплата по счёту (с 03.12.2026)
+
+**Почта.** В `/opt/innsont-app/.env` добавляются `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`
+и, если сервер требует, `SMTP_USER`, `SMTP_PASS` (см. `.env.example`), затем
+`systemctl restart innsont-app` — пересборка не нужна. Пока настроек нет, страницы
+«Забыли пароль?» и заявки на счёт честно пишут, что письмо не отправлено, и дают адрес
+`SUPPORT_EMAIL` (по умолчанию sales@insont.ru). Проверка после настройки:
+`curl -s -X POST https://insont.ru/api/auth/forgot -H "Content-Type: application/json" -d '{"email":"<почта аккаунта>"}'`.
+
+**Бесплатный доступ** без карты: 3 статьи, 10 аудитов сайта и 20 генераций текста в месяц,
+счётчики отдельные (`src/lib/site.ts`, `FREE_LIMITS`). У лимита сервер отвечает 402
+с текстом, что делать дальше.
+
+**Оплата.** Платёжного шлюза нет: пользователь оставляет заявку на счёт
+(`/oplata`, `data/billing/requests/СЧ-ГГММ-NNN.json`), счёт выставляет менеджер, после
+оплаты тариф активируется командой (из папки репозитория, данные берутся из `/opt/innsont-app/data`):
+
+```
+cd /opt/innsont && node --experimental-strip-types --import ./scripts/tsalias-register.mjs scripts/account-admin.ts invoices
+cd /opt/innsont && node --experimental-strip-types --import ./scripts/tsalias-register.mjs scripts/account-admin.ts activate СЧ-2612-001
+```
+
+Тот же скрипт: `reset-password <почта>` (сгенерированный пароль печатается один раз),
+`set-paid <почта> <тариф> <дней|ГГГГ-ММ-ДД>`, `account <почта>`. Оплаченный период
+хранится в `paidUntil` аккаунта и гасится автоматически по истечении.
+`data/billing/` и `data/reset-tokens/` бэкапятся вместе с `data/`.

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, badRequest, unauthorized } from "@/lib/api";
+import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, saveAccount, trySpend } from "@/lib/store/accounts";
 import { deepseekComplete, deepseekConfigured, deepseekStream } from "@/lib/llm/deepseek";
 import type { ChatMessage } from "@/lib/llm";
@@ -34,12 +34,7 @@ export async function POST(req: Request) {
   }
 
   const spend = trySpend(acc, "prompt");
-  if (!spend.ok) {
-    return NextResponse.json(
-      { error: `Лимит промптов тарифа: ${spend.limit}. Дождитесь следующего месяца или смените план.` },
-      { status: 402 },
-    );
-  }
+  if (!spend.ok) return limitReached(acc, "prompt", spend);
 
   const words = markdown.split(/\s+/).filter(Boolean).length;
   const maxTokens = Math.min(8000, Math.max(1200, Math.round(words * 2.2)));

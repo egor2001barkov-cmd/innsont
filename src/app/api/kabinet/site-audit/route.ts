@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, badRequest, unauthorized } from "@/lib/api";
+import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, trySpend } from "@/lib/store/accounts";
 import { auditSite } from "@/lib/site-audit";
 import { deepAudit } from "@/lib/deep-audit";
@@ -21,12 +21,7 @@ export async function POST(req: Request) {
   if (!site) return badRequest("Нужен адрес сайта");
 
   const spend = trySpend(acc, "audit");
-  if (!spend.ok) {
-    return NextResponse.json(
-      { error: `Лимит аудитов тарифа: ${spend.limit}. Дождитесь следующего месяца или смените план.` },
-      { status: 402 }
-    );
-  }
+  if (!spend.ok) return limitReached(acc, "audit", spend);
 
   // отказы из Метрики, если счётчик привязан
   let bounceRate: number | undefined;

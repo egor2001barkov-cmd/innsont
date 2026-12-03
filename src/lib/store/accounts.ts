@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { join } from "path";
 import { accountIdFor, type PasswordRecord } from "@/lib/auth";
 import { makeRefCode, scaleLimit } from "@/lib/referral";
-import { PLANS } from "@/lib/site";
+import { FREE_LIMITS, PLANS } from "@/lib/site";
 import type { PlanId } from "@/lib/session";
 
 const ACCOUNTS_DIR = join(process.cwd(), "data", "accounts");
@@ -21,6 +21,8 @@ export type AccountProfile = {
   plan: PlanId;
   billing: "monthly" | "annual";
   paid: boolean;
+  /** До какой даты оплачен тариф (ISO). Пусто — тариф не оплачен или оплачен бессрочно (разработчик). */
+  paidUntil?: string;
   paymentFailed: boolean;
   failedAmount: number;
   createdAt: string;
@@ -108,10 +110,21 @@ function wpPath(id: string, projectId: string) {
 }
 
 function normalizeAccount(raw: Account): Account {
+  let changed = false;
   if (raw.counters.period !== currentPeriod()) {
     raw.counters = { period: currentPeriod(), promptsUsed: 0, articlesUsed: 0, auditsUsed: 0, apiCallsUsed: 0, freeQueriesUsed: 0 };
+    changed = true;
   }
-  raw.counters.apiCallsUsed = raw.counters.apiCallsUsed || 0;
+  if (!raw.counters.apiCallsUsed) {
+    raw.counters.apiCallsUsed = 0;
+  }
+  // Оплаченный период кончился — тариф перестаёт действовать в тот же день, а не «когда заметим».
+  if (raw.paid && raw.paidUntil && new Date(raw.paidUntil).getTime() < Date.now()) {
+    raw.paid = false;
+    raw.paymentFailed = true;
+    changed = true;
+  }
+  if (changed) saveAccount(raw);
   return raw;
 }
 
@@ -180,6 +193,15 @@ export function saveAccount(acc: Account) {
   writeFileSync(accountPath(acc.id), JSON.stringify(acc, null, 2), "utf8");
 }
 
+/** Новый хэш пароля для аккаунта (сброс по ссылке или скриптом администратора). */
+export function setPassword(accountId: string, password: PasswordRecord): boolean {
+  const acc = findById(accountId);
+  if (!acc) return false;
+  acc.password = password;
+  saveAccount(acc);
+  return true;
+}
+
 /** Лимиты тарифа с учётом dev-режима и рефералов — серверный аналог planForSession. */
 export function limitsFor(acc: Account) {
   const plan = PLANS.find((p) => p.id === acc.plan) ?? PLANS[0];
@@ -200,32 +222,69 @@ export function limitsFor(acc: Account) {
 
 export type SpendKind = "prompt" | "article" | "audit";
 
-export function trySpend(
-  acc: Account,
-  kind: SpendKind,
-  amount = 1
-): { ok: true; acc: Account } | { ok: false; limit: number; used: number } {
+export type SpendResult = { ok: true; acc: Account } | { ok: false; limit: number; used: number; free: boolean };
+
+const SPEND_LABEL: Record<SpendKind, { one: string; many: string; free: keyof typeof FREE_LIMITS }> = {
+  prompt: { one: "генерация текста", many: "генераций текста", free: "prompts" },
+  article: { one: "статья", many: "статей", free: "articles" },
+  audit: { one: "аудит", many: "аудитов", free: "audits" },
+};
+
+function usedOf(acc: Account, kind: SpendKind) {
+  if (kind === "prompt") return acc.counters.promptsUsed;
+  if (kind === "article") return acc.counters.articlesUsed;
+  return acc.counters.auditsUsed;
+}
+
+/**
+ * Бесплатный доступ считается по каждому виду работы отдельно: у статей, аудитов сайта
+ * и генераций текста свой счётчик, они не делят один общий лимит.
+ * Оплаченный тариф — по лимитам плана.
+ */
+export function trySpend(acc: Account, kind: SpendKind, amount = 1): SpendResult {
   const limits = limitsFor(acc);
-  const used =
-    kind === "prompt"
-      ? acc.counters.promptsUsed
-      : kind === "article"
-        ? acc.counters.articlesUsed
-        : acc.counters.auditsUsed;
-  const limit = kind === "prompt" ? limits.prompts : kind === "article" ? limits.articles : limits.audits;
-  if (!acc.paid && !isDevEmail(acc.email)) {
-    // неоплаченные: 5 бесплатных запросов (единый счётчик, как в клиенте)
-    if (acc.counters.freeQueriesUsed >= 5) return { ok: false, limit: 5, used: acc.counters.freeQueriesUsed };
-    acc.counters.freeQueriesUsed += amount;
-    saveAccount(acc);
-    return { ok: true, acc };
-  }
-  if (used >= limit) return { ok: false, limit, used };
+  const planLimit = kind === "prompt" ? limits.prompts : kind === "article" ? limits.articles : limits.audits;
+  const isFree = !acc.paid && !isDevEmail(acc.email);
+  const limit = isFree ? FREE_LIMITS[SPEND_LABEL[kind].free] : planLimit;
+  const used = usedOf(acc, kind);
+  if (used >= limit) return { ok: false, limit, used, free: isFree };
   if (kind === "prompt") acc.counters.promptsUsed += amount;
   else if (kind === "article") acc.counters.articlesUsed += amount;
   else acc.counters.auditsUsed += amount;
+  if (isFree) acc.counters.freeQueriesUsed += amount;
   saveAccount(acc);
   return { ok: true, acc };
+}
+
+/** Сколько осталось по каждому виду работы — для профиля и сообщений о лимите. */
+export function usageOf(acc: Account) {
+  const limits = limitsFor(acc);
+  const isFree = !acc.paid && !isDevEmail(acc.email);
+  return {
+    free: isFree,
+    planName: limits.name,
+    articles: { used: acc.counters.articlesUsed, limit: isFree ? FREE_LIMITS.articles : limits.articles },
+    audits: { used: acc.counters.auditsUsed, limit: isFree ? FREE_LIMITS.audits : limits.audits },
+    prompts: { used: acc.counters.promptsUsed, limit: isFree ? FREE_LIMITS.prompts : limits.prompts },
+    paidUntil: acc.paidUntil || null,
+  };
+}
+
+/** Сообщение у исчерпанного лимита: что кончилось, что происходит дальше и куда идти. */
+export function limitMessage(acc: Account, kind: SpendKind, res: Extract<SpendResult, { ok: false }>) {
+  const label = SPEND_LABEL[kind];
+  if (res.free) {
+    return `Бесплатный лимит на этот месяц исчерпан: ${label.many} ${res.used} из ${res.limit}. Новый лимит откроется в следующем месяце. Чтобы продолжить сейчас, запросите счёт на тариф в разделе «Тарифы»: Старт — от 4 490 ₽ в месяц.`;
+  }
+  return `Лимит тарифа «${limitsFor(acc).name}» на этот месяц исчерпан: ${label.many} ${res.used} из ${res.limit}. Новый лимит откроется в следующем месяце. Если объёма не хватает регулярно, запросите счёт на тариф выше в разделе «Тарифы».`;
+}
+
+/** Возвращает списанные единицы, если операция не удалась (модель не ответила). */
+export function refundSpend(acc: Account, kind: SpendKind, amount = 1) {
+  if (kind === "prompt") acc.counters.promptsUsed = Math.max(0, acc.counters.promptsUsed - amount);
+  else if (kind === "article") acc.counters.articlesUsed = Math.max(0, acc.counters.articlesUsed - amount);
+  else acc.counters.auditsUsed = Math.max(0, acc.counters.auditsUsed - amount);
+  saveAccount(acc);
 }
 
 /** Публичный профиль для клиента — без хэша пароля. */

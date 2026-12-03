@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentAccount, badRequest, unauthorized } from "@/lib/api";
+import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import {
   deleteArticle,
   getArticle,
@@ -33,12 +33,7 @@ export async function POST(req: Request) {
   let accRef = acc;
   if (spend) {
     const res = trySpend(acc, "article");
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: `Лимит статей тарифа: ${res.limit}. Смените план или дождитесь следующего месяца.` },
-        { status: 402 }
-      );
-    }
+    if (!res.ok) return limitReached(acc, "article", res);
     accRef = res.acc;
   }
   const { spend: _s, ...payload } = body as Partial<Article> & { spend?: boolean };
