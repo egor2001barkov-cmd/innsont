@@ -1,160 +1,101 @@
-import Link from "next/link";
-import { Breadcrumbs, CtaBand, JsonLd } from "@/components/SiteChrome";
-import { SeeAlso } from "@/components/SeeAlso";
-import { PageAdvantages } from "@/components/Advantages";
-import { CrawlChecker } from "@/components/CrawlChecker";
-import { SITE } from "@/lib/site";
-import { FaqList } from "@/components/FaqList";
+import type { Metadata } from "next";
+import { ToolShell } from "@/components/tools/ToolShell";
+import { CrawlCheckTool } from "@/components/tools/PublicTools";
+import { SITE_TOOLS } from "@/lib/tools-registry";
 
-const faqs = [
+const PATH = "/instrumenty/proverka-krawlerov";
+const tool = SITE_TOOLS.find((t) => t.path === PATH)!;
+
+export const metadata: Metadata = {
+  title: tool.title,
+  description: tool.description,
+  alternates: { canonical: PATH },
+  openGraph: {
+    images: [{ url: "/og/og-default.png", width: 1200, height: 630 }],
+    title: `${tool.title} — INSONT`,
+    description: tool.description,
+    url: PATH,
+    locale: "ru_RU",
+    type: "website",
+  },
+};
+
+const FAQ = [
   {
     q: "Что значит «робот видит страницу»?",
-    a: "Он запросил URL и в первом HTML есть текст, который можно процитировать. Если человеку страница красивая, а в ответе сервера пустой #root — для GPTBot и GigaChat её нет.",
+    a: "Он запросил адрес и в первом ответе нашёл текст. Если сервер отдаёт пустой контейнер, а текст появляется после загрузки, робот без JavaScript видит пустоту.",
   },
   {
-    q: "Яндекс же умеет JavaScript?",
-    a: "Частично. Google тоже иногда отрисовывает. Не считайте, что так умеют все. Робот GigaChat и GPTBot чаще читают сырой ответ. Надёжнее отдать текст сразу.",
+    q: "Яндекс и Google умеют выполнять JavaScript?",
+    a: "Да, но не всегда и с задержкой в дни и недели. Полагаться на это нельзя: часть страниц обходится без скриптов, а ИИ-роботы обычно читают только HTML.",
   },
   {
-    q: "Как закрыть сайт от GPTBot и не закрыть Яндекс?",
-    a: "В robots.txt правила пишутся на каждого робота отдельно. Disallow для GPTBot не обязан закрывать YandexBot. Проверьте синтаксис, прежде чем выкладывать.",
+    q: "Как закрыть сайт от ИИ-роботов и не закрыть от Яндекса?",
+    a: "В robots.txt правила пишутся на каждого робота отдельно. Строка Disallow в группе GPTBot не затрагивает группу YandexBot. После правки разберите файл отдельной проверкой robots.txt.",
   },
   {
-    q: "Сайт на Тильде / чистом React. Что делать?",
-    a: "Вынести цену, заголовок и первый абзац в HTML с сервера. Потом прогнать проверку ещё раз. Если слов в первом ответе ноль — модели цитировать нечего.",
+    q: "Сайт на конструкторе или чистом React. Что делать?",
+    a: "Сначала проверьте свою страницу: конструкторы обычно отдают текст в HTML, одностраничное приложение на React — нет, если не включён серверный рендеринг. Если слов в первом ответе нет, включите серверный рендеринг или отдавайте предсобранные страницы и прогоните проверку ещё раз.",
   },
   {
     q: "Это замена Вебмастеру?",
-    a: "Нет. Вебмастер и Search Console — про индекс поиска. Здесь — про то, пустой ли HTML для нейросетей. Оба слоя нужны.",
+    a: "Нет. Вебмастер и Search Console — про индекс поиска. Здесь — про то, что лежит в первом ответе сервера. Оба слоя нужны.",
+  },
+  {
+    q: "Нужна ли регистрация?",
+    a: "Нет. Лимит: 15 проверок в 10 минут с одного адреса.",
   },
 ];
 
 export default function Page() {
   return (
-    <div className="rays">
-      <JsonLd
-        data={[
-          {
-            "@context": "https://schema.org",
-            "@type": "WebApplication",
-            name: "Проверка обхода роботами",
-            url: `${SITE.url}/instrumenty/proverka-krawlerov`,
-            applicationCategory: "DeveloperApplication",
-            operatingSystem: "Web",
-            isAccessibleForFree: true,
-            provider: { "@type": "Organization", name: SITE.name },
+    <ToolShell
+      path={PATH}
+      h1="Что видит робот в странице"
+      lead="Введите адрес — запросим страницу так, как её читает робот, без выполнения скриптов, и покажем отдельно для Яндекса, Google, Bing и ИИ-роботов: пускает ли robots.txt и есть ли текст в первом ответе."
+      tool={<CrawlCheckTool />}
+      sections={[
+        {
+          title: "Почему робот видит не то, что вы",
+          text: "Браузер сначала выполняет JavaScript и только потом показывает страницу. Робот чаще читает первый ответ сервера: то, что пришло до скриптов. Если заголовок, цена и текст вставляются скриптом, для робота их нет.\n\nGoogle и Яндекс умеют отдавать страницу с выполненными скриптами, но делают это не для каждого сайта и с задержкой. ИИ-роботы — GPTBot, ClaudeBot, PerplexityBot — обычно читают HTML без скриптов. Текст, который лежит в самом HTML, видят все.",
+        },
+        {
+          title: "Что показывает проверка",
+          text: "Сверху — три числа: сколько слов лежит в HTML, сколько весит первый ответ и нет ли в нём только пустого контейнера приложения.\n\nДальше — таблица по девяти роботам. Для каждого два вопроса: пускает ли его robots.txt и хватит ли ему текста. Яндекс, Google и Bing получают предупреждение, если текста мало: у них есть запасный вариант с выполнением скриптов. ИИ-роботы помечаются «не прочитает»: запасного варианта у них обычно нет.\n\nНиже — пять проверок страницы: код ответа, текст в HTML, каркас приложения, title и H1 в первом ответе.",
+          table: {
+            head: ["Роботы", "Кто это", "Что проверяется"],
+            rows: [
+              ["YandexBot, Googlebot, Bingbot", "Поисковые роботы", "robots.txt и текст; при малом тексте — предупреждение"],
+              ["GPTBot, Google-Extended", "Обучение моделей OpenAI и Google", "robots.txt и текст без скриптов"],
+              ["OAI-SearchBot, PerplexityBot", "Поиск в ChatGPT и Perplexity", "robots.txt и текст без скриптов"],
+              ["ClaudeBot", "Claude (Anthropic)", "robots.txt и текст без скриптов"],
+              ["Bytespider", "ByteDance: Doubao и обучение моделей", "robots.txt и текст без скриптов"],
+            ],
           },
-          {
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: faqs.map((f) => ({
-              "@type": "Question",
-              name: f.q,
-              acceptedAnswer: { "@type": "Answer", text: f.a },
-            })),
-          },
-        ]}
-      />
-      <article className="mx-auto max-w-[1100px] px-5 py-12">
-        <Breadcrumbs path="/instrumenty/proverka-krawlerov" lastName="Проверка обхода" />
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
-          Бесплатно
-        </p>
-        <h1 className="mt-3 max-w-4xl text-4xl leading-[1.08] md:text-6xl">
-          Что видит робот. Не то, что видите вы в браузере.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-[#3a3632]">
-          Запрашиваем страницу так, как её читают Яндекс, GPTBot и GigaChat: без
-          вашего Chrome и без выполнения скриптов. Если в ответе пусто — модели
-          цитировать нечего, даже если макет красивый.
-        </p>
-
-        <div className="mt-8">
-          <CrawlChecker />
-        </div>
-
-        <section className="mt-20">
-          <h2 className="text-3xl md:text-4xl">Что смотрим в отчёте</h2>
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {[
-              [
-                "Слова в сыром HTML",
-                "Есть ли цена, заголовок и абзац до JavaScript. Ноль слов — типичная Тильда или SPA.",
-              ],
-              [
-                "Кого пускает robots",
-                "YandexBot, Googlebot, GPTBot, робот GigaChat — по отдельности. Один Disallow не равен всем.",
-              ],
-              [
-                "Как собрана страница",
-                "Сервер сразу отдал текст, часть дорисовал скрипт или в ответе только пустой корневой блок.",
-              ],
-            ].map(([t, d]) => (
-              <div key={t} className="card p-5">
-                <h3 className="text-lg">{t}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{d}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-16">
-          <h2 className="text-3xl">Каких роботов отличаем</h2>
-          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
-            В России важны не шестнадцать американских имён. Важны те, кто
-            реально ходит на коммерческий сайт.
-          </p>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {[
-              ["YandexBot", "Индекс и подсказки Алисы. Закрыли его — не будет ни поиска, ни части ответов."],
-              ["Googlebot", "Индекс Google. Иногда отрисовывает JS. Не образец для остальных."],
-              ["GPTBot", "Читает HTML для обучения и цитат. Скрипты не запускает. Часто упирается в Disallow «на всякий случай»."],
-              ["GigaChat", "Нужен открытый текст. Карточка за логином или пустой #root — вас не из чего назвать."],
-            ].map(([t, d]) => (
-              <div key={t} className="card p-5">
-                <h3 className="text-lg">{t}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{d}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-        <FaqList items={faqs} />
-
-        <p className="mt-12 max-w-2xl text-[16px] leading-relaxed text-[#3a3632]">
-          Проверка говорит, пустой ли первый ответ. Кто ходил на сайт за месяц —
-          в{" "}
-          <Link href="/platforma/analitika-agentov" className="font-semibold text-orange">
-            аналитике роботов
-          </Link>
-          . Закрытый blog чинится в{" "}
-          <Link href="/platforma/tsentr-deystviy" className="font-semibold text-orange">
-            очереди
-          </Link>
-          , не «ещё одной статьёй».
-        </p>
-
-        <PageAdvantages path="/instrumenty/proverka-krawlerov" />
-        <SeeAlso
-          links={[
-            {
-              href: "/instrumenty/llms-txt",
-              title: "Генератор llms.txt",
-              desc: "Короткий указатель, если робот уже дошёл",
-            },
-            {
-              href: "/platforma/analitika-agentov",
-              title: "Аналитика роботов",
-              desc: "Лог: кто стучался и какой код получил",
-            },
-            { href: "/blog/tehnicheskiy-audit-saita-samostoyatelno", title: "Технический аудит", desc: "Если 403 не один, а система" },
-            { href: "/resursy/rukovodstvo-geo", title: "Руководство GEO", desc: "Сначала доступ, потом цитата" },
-          ]}
-        />
-      </article>
-      <CtaBand
-        title="Сначала текст в HTML. Потом ждать цитату."
-        text="Проверим, не пустой ли первый ответ для Яндекса, GPTBot и GigaChat. Без почты и без обещания топа."
-      />
-    </div>
+        },
+        {
+          title: "Что делать, если в HTML нет текста",
+          text: "Задача одна: чтобы сервер отдавал текст вместе со страницей.",
+          points: [
+            "Включить серверный рендеринг или отдавать предсобранные страницы, а не рисовать всё в браузере.",
+            "Вынести в HTML главное: заголовок, цену, первый абзац, характеристики.",
+            "Проверить, не прячется ли контент за авторизацией: робот приходит без сессии.",
+            "Не закрывать в robots.txt стили и скрипты: Google без них видит страницу иначе, чем человек.",
+            "После правки прогнать проверку ещё раз и сравнить число слов.",
+          ],
+        },
+        {
+          title: "Кого нет в таблице",
+          text: "ChatGPT-User — не робот-обходчик, а запрос по ссылке, когда человек открывает её из ответа. Проверить его заранее нельзя: он приходит только по действию пользователя.\n\nИмена роботов меняются, у каждого владельца свой список. Проверка показывает девять основных; остальные правила из вашего robots.txt разберёт отдельная проверка файла.",
+        },
+      ]}
+      faq={FAQ}
+      related={[
+        { href: "/instrumenty/proverka-robots-txt", title: "Проверка robots.txt" },
+        { href: "/instrumenty/proverka-indeksacii", title: "Проверка индексации страницы" },
+        { href: "/instrumenty/llms-txt", title: "Генератор llms.txt" },
+        { href: "/blog/kak-otkryt-sayt-ii-krawleram", title: "Как открыть сайт ИИ-роботам" },
+      ]}
+    />
   );
 }

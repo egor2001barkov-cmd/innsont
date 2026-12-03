@@ -148,7 +148,7 @@ export default function KabinetHome() {
       <div className="mt-5 grid gap-3 md:grid-cols-4 lg:grid-cols-6">
         {[
           { href: "/kabinet/bulk", icon: "spark", t: "Пакет CSV", d: "200 ключей" },
-          { href: "/kabinet/humanizer", icon: "pen", t: "Очеловечить", d: "18 паттернов" },
+          { href: "/kabinet/humanizer", icon: "pen", t: "Очеловечить", d: "41 паттерн" },
           { href: "/kabinet/kluchi", icon: "key", t: "Ключи", d: "Wordstat" },
           { href: "/kabinet/kanibalizatsiya", icon: "search", t: "Каннибализация", d: "конфликты" },
           { href: "/kabinet/konkurenty", icon: "chart", t: "Конкуренты", d: "сравнение" },

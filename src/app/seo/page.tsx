@@ -43,7 +43,7 @@ const faqs = [
 ];
 
 export const metadata: Metadata = {
-  title: "Продвижение сайта в Яндексе и Google — белое SEO",
+  title: "SEO-продвижение сайта: что делаем и сколько стоит",
   description:
     "Продвижение сайта в Яндексе и Google: семантика из Wordstat, витрина, регион, Вебмастер и Search Console. Без покупки ссылок и накрутки.",
   keywords: [
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/seo" },
   openGraph: {
     images: OG_IMAGE,
-    title: "Продвижение сайта в Яндексе и Google — INSONT",
+    title: "SEO-продвижение сайта — INSONT",
     description:
       "Семантика, витрина, техника, тексты. Яндекс, Google и Bing в одном цикле. Без ссылок с бирж.",
     url: "/seo",

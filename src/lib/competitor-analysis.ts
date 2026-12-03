@@ -3,8 +3,7 @@
  * по живому HTTP — без выдуманных оценок.
  */
 
-const UA =
-  "Mozilla/5.0 (compatible; InsontAudit/1.0; +https://insont.ru) AppleWebKit/537.36 Chrome/128 Safari/537.36";
+import { fetchChain } from "./public-tools";
 
 export type SiteProfile = {
   site: string;
@@ -28,19 +27,16 @@ export type SiteProfile = {
   error?: string;
 };
 
-async function fetchWithTtfb(url: string, timeoutMs = 12_000) {
+/** Запрос через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется */
+async function fetchWithTtfb(url: string, _timeoutMs?: number) {
   const t0 = Date.now();
-  try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,text/plain,application/xml" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    const body = await res.text().catch(() => "");
-    return { res, body, ttfbMs: Date.now() - t0 };
-  } catch (e) {
-    return { res: null, body: "", ttfbMs: Date.now() - t0, error: e instanceof Error ? e.message : "сеть" };
-  }
+  const r = await fetchChain(url);
+  if (r.error) return { res: null, body: "", ttfbMs: Date.now() - t0, error: r.error };
+  return {
+    res: { ok: r.status >= 200 && r.status < 300, status: r.status },
+    body: r.html,
+    ttfbMs: Date.now() - t0,
+  };
 }
 
 function decode(s: string) {

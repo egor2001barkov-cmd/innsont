@@ -4,6 +4,8 @@
  * рендерится только JS, не анализируется (честно помечаем в отчёте).
  */
 
+import { fetchChain } from "./public-tools";
+
 export type AuditSeverity = "критично" | "важно" | "желательно";
 
 export type AuditFinding = {
@@ -48,9 +50,6 @@ export type PageAudit = {
   note: string;
 };
 
-const UA =
-  "Mozilla/5.0 (compatible; InsontAudit/1.0; +https://insont.ru) AppleWebKit/537.36 Chrome/128 Safari/537.36";
-
 function decodeEntities(s: string) {
   return s
     .replace(/&nbsp;/g, " ")
@@ -74,47 +73,19 @@ function stripTags(html: string) {
 }
 
 export async function auditPage(rawUrl: string, key?: string): Promise<PageAudit | { error: string }> {
-  let url: URL;
-  try {
-    url = new URL(rawUrl.trim().match(/^https?:\/\//i) ? rawUrl.trim() : `https://${rawUrl.trim()}`);
-  } catch {
-    return { error: "Некорректный адрес страницы" };
-  }
-
   const started = Date.now();
-  const chain: string[] = [];
-  let current = url.toString();
-  let res: Response | null = null;
-  try {
-    // ручной обход редиректов (до 5), чтобы записать цепочку
-    for (let hop = 0; hop < 6; hop++) {
-      const r = await fetch(current, {
-        headers: { "User-Agent": UA, Accept: "text/html" },
-        redirect: "manual",
-        signal: AbortSignal.timeout(20_000),
-      });
-      if ([301, 302, 303, 307, 308].includes(r.status)) {
-        const loc = r.headers.get("location");
-        if (!loc) {
-          res = r;
-          break;
-        }
-        chain.push(`${r.status} → ${loc}`);
-        current = new URL(loc, current).toString();
-        continue;
-      }
-      res = r;
-      break;
-    }
-  } catch (e) {
-    return { error: `Страница недоступна: ${e instanceof Error ? e.message : "ошибка сети"}` };
-  }
-  if (!res) return { error: "Слишком много редиректов (больше 5)" };
+  // Запрос — через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется,
+  // тело читается с ограничением по размеру.
+  const fetched = await fetchChain(rawUrl);
+  if (fetched.error) return { error: fetched.error };
+  const chain = fetched.hops.slice(0, -1).map((h) => `${h.status} → ${h.location}`);
   const ttfbMs = Date.now() - started;
-  const html = await res.text().catch(() => "");
+  const html = fetched.html;
   if (!html) return { error: "Пустой ответ от сервера" };
 
-  const finalUrl = current;
+  const url = new URL(fetched.hops[0].url);
+  const res = { ok: fetched.status >= 200 && fetched.status < 300, status: fetched.status };
+  const finalUrl = fetched.finalUrl;
   const https = finalUrl.startsWith("https://");
   const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
   const description = decodeEntities(

@@ -1,11 +1,47 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Breadcrumbs, CtaBand, JsonLd } from "@/components/SiteChrome";
 import { SeeAlso } from "@/components/SeeAlso";
 import { PageAdvantages } from "@/components/Advantages";
 import { CompareTable } from "@/components/ExploreMocks";
 import { LlmsGenerator } from "@/components/LlmsGenerator";
 import { SITE } from "@/lib/site";
+import { SITE_TOOLS } from "@/lib/tools-registry";
 import { FaqList } from "@/components/FaqList";
+
+const PATH = "/instrumenty/llms-txt";
+const tool = SITE_TOOLS.find((t) => t.path === PATH)!;
+
+export const metadata: Metadata = {
+  title: tool.title,
+  description: tool.description,
+  alternates: { canonical: PATH },
+  openGraph: {
+    images: [{ url: "/og/og-default.png", width: 1200, height: 630 }],
+    title: `${tool.title} — INSONT`,
+    description: tool.description,
+    url: PATH,
+    locale: "ru_RU",
+    type: "website",
+  },
+};
+
+const EXAMPLE = `# Сайт мебельной фабрики
+
+> Короткая карта сайта для языковых моделей.
+
+## Главное
+
+- [О компании: фабрика, производство, сроки](https://example.ru/about)
+- [Каталог: кухни, шкафы, мягкая мебель](https://example.ru/catalog)
+
+## Цены
+
+- [Цены и тарифы на изготовление](https://example.ru/tseny): актуальны на ноябрь 2026
+
+## Блог и гайды
+
+- [Как выбрать фасад для кухни](https://example.ru/blog/kak-vybrat-fasad)`;
 
 const faqs = [
   {
@@ -143,6 +179,59 @@ export default function Page() {
               </li>
             ))}
           </ol>
+        </section>
+
+        <section className="mt-16">
+          <h2 className="text-3xl">Как устроен файл: разбор по строкам</h2>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Файл состоит из четырёх частей. Первая строка с решёткой — название сайта: модель
+            понимает, чей это ресурс. Строка со знаком «больше» — одна фраза о том, что на сайте
+            есть. Дальше разделы с двумя решётками, а внутри — ссылки вида «название страницы
+            — адрес», к важным страницам через двоеточие добавлено пояснение.
+          </p>
+          <pre className="mt-6 overflow-x-auto rounded-2xl bg-[#111] p-5 font-mono text-[13px] leading-6 text-[#e8e0d6]">
+            {EXAMPLE}
+          </pre>
+          <div className="table-wrap card mt-6">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead>
+                <tr>
+                  <th className="px-5 py-3">Строка</th>
+                  <th className="px-5 py-3">Зачем она</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["# Название", "Подсказка модели, чей перед ней сайт"],
+                  ["> описание", "Одно предложение о сайте: что продаёт или о чём пишет"],
+                  ["## Раздел", "Группировка: главное, цены, услуги, блог, кейсы"],
+                  ["- [Название](адрес): пояснение", "Страница, её адрес и зачем идти"],
+                ].map(([a, b]) => (
+                  <tr key={a} className="border-b border-line">
+                    <td className="px-5 py-3 font-mono text-[13px]">{a}</td>
+                    <td className="px-5 py-3 text-muted">{b}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="mt-16">
+          <h2 className="text-3xl">Что делает генератор и чего не делает</h2>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            В автоматическом режиме он читает robots.txt и карту сайта, обходит страницы из карты
+            (по умолчанию 50, до 100) и берёт из каждой title, description и H1. Страницы
+            группируются по разделам — главное, услуги и каталог, товары, цены, блог, кейсы,
+            условия. С главной забираются контакты, если они там есть в открытом виде.
+          </p>
+          <p className="mt-4 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Он не пишет описания за вас: если на странице пустой title, в файл попадёт H1 или адрес.
+            Не заходит за логин и не видит страниц, которых нет в карте сайта. Файл получается
+            черновиком: перед тем как класть его в корень, уберите лишнее и добавьте то, что
+            модель должна прочитать первой. В ручном режиме список страниц вы собираете сами — по
+            одной в строке, адрес и пометка через тире.
+          </p>
         </section>
 
         <section className="mt-16">

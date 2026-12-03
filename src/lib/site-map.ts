@@ -174,8 +174,16 @@ export const SITE_SECTIONS: SiteSection[] = [
     title: "Инструменты",
     href: "/instrumenty",
     items: [
+      { href: "/instrumenty/ochelovechivatel", name: "Очеловечиватель текста" },
+      { href: "/instrumenty/proverka-teksta-na-ii", name: "Проверка текста на ИИ" },
+      { href: "/instrumenty/proverka-indeksacii", name: "Проверка индексации" },
+      { href: "/instrumenty/audit-stranitsy", name: "Аудит страницы" },
+      { href: "/instrumenty/proverka-robots-txt", name: "Проверка robots.txt" },
+      { href: "/instrumenty/redirekty", name: "Проверка редиректов" },
+      { href: "/instrumenty/kanibalizatsiya", name: "Проверка каннибализации" },
+      { href: "/instrumenty/indexnow", name: "Отправка в IndexNow" },
       { href: "/instrumenty/llms-txt", name: "Генератор llms.txt" },
-      { href: "/instrumenty/proverka-krawlerov", name: "Проверка ИИ-краулеров" },
+      { href: "/instrumenty/proverka-krawlerov", name: "Проверка обхода" },
     ],
   },
   {

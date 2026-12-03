@@ -5,7 +5,7 @@ import { PageAdvantages } from "@/components/Advantages";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Блог: продвижение в Яндексе, Google и нейросетях",
+  title: "Блог INSONT: статьи о поиске и нейросетях",
   description:
     "Статьи о Яндексе, Google и нейросетях: индексация, Вордстат, Вебмастер, robots.txt, каннибализация и перелинковка. С таблицами и разборами.",
   alternates: { canonical: "/blog" },

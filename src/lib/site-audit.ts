@@ -5,6 +5,8 @@
  * Без headless-браузера: читаем только серверный HTML.
  */
 
+import { guardUrl } from "./public-tools";
+
 export type AuditSeverity = "critical" | "high" | "medium" | "low";
 
 export type SiteFinding = {
@@ -63,9 +65,13 @@ export type SiteAudit = {
 const UA =
   "Mozilla/5.0 (compatible; InsontAudit/1.0; +https://insont.ru) AppleWebKit/537.36 Chrome/128 Safari/537.36";
 
+/** Запрос с ручным редиректом (переходы не следуются — каждый следующий адрес проверяется отдельно).
+ *  Внутренние адреса не запрашиваются. */
 async function get(url: string, timeoutMs = 12_000) {
+  const g = await guardUrl(url);
+  if ("error" in g) return null;
   try {
-    const res = await fetch(url, {
+    const res = await fetch(g, {
       headers: { "User-Agent": UA, Accept: "text/html,text/plain,application/xml,*/*" },
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),

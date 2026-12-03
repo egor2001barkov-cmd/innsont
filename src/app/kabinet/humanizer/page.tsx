@@ -102,7 +102,7 @@ function HumanizerInner() {
       {tab === "text" && (
         <>
           <p className="mt-4 max-w-xl text-sm text-[#6b7280]">
-            Вставьте текст — найдём ИИ-паттерны (18 правил). Настройте фильтры ниже.
+            Вставьте текст — найдём ИИ-паттерны (41 правило). Настройте фильтры ниже.
           </p>
 
           <div className="ws-card mt-3 flex flex-wrap items-center gap-3 p-3 text-[13px]">

@@ -1,10 +1,10 @@
 /**
  * Генератор llms.txt по реальному обходу сайта: robots → sitemap → страницы,
  * вытягиваем title/description/H1, группируем по разделам, добавляем факты.
+ * Все запросы идут через общую цепочку: внутренние адреса не запрашиваются.
  */
 
-const UA =
-  "Mozilla/5.0 (compatible; InsontLlmsBot/1.0; +https://insont.ru) AppleWebKit/537.36";
+import { fetchChain, guardUrl } from "./public-tools";
 
 export type LlmsResult = {
   markdown: string;
@@ -56,15 +56,12 @@ const SECTION_ORDER = [
   "Страницы",
 ];
 
-async function fetchText(url: string, timeoutMs = 12_000): Promise<string | null> {
+/** GET публичного адреса: внутренние сети не запрашиваются, каждый переход цепочки проверяется */
+async function fetchText(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,application/xml,text/plain" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return null;
-    return await res.text();
+    const r = await fetchChain(url);
+    if (r.error || r.status !== 200) return null;
+    return r.html;
   } catch {
     return null;
   }
@@ -72,16 +69,13 @@ async function fetchText(url: string, timeoutMs = 12_000): Promise<string | null
 
 export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<LlmsResult | { error: string }> {
   const warnings: string[] = [];
-  let origin: URL;
-  try {
-    origin = new URL(rawSite.trim().match(/^https?:\/\//i) ? rawSite.trim() : `https://${rawSite.trim()}`);
-  } catch {
-    return { error: "Некорректный адрес сайта" };
-  }
+  const checked = await guardUrl(rawSite.trim());
+  if ("error" in checked) return { error: checked.error };
+  const origin = checked;
   const homeUrl = origin.origin + "/";
 
   // robots → sitemap
-  const robots = (await fetchText(origin.origin + "/robots.txt", 8_000)) || "";
+  const robots = (await fetchText(origin.origin + "/robots.txt")) || "";
   let sitemapUrls = [...robots.matchAll(/^sitemap:\s*(\S+)/gim)].map((m) => m[1]);
   if (!sitemapUrls.length) sitemapUrls = [origin.origin + "/sitemap.xml"];
 
@@ -89,12 +83,12 @@ export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<Llms
   let lastmods = new Map<string, string>();
   for (const sm of sitemapUrls.slice(0, 3)) {
     if (locs.length >= maxPages * 4) break;
-    let body = await fetchText(sm, 12_000);
+    let body = await fetchText(sm);
     if (body && /<sitemapindex/i.test(body)) {
       // индексный файл — берём первые дочерние карты
       const children = [...body.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map((m) => m[1].trim()).slice(0, 3);
       for (const child of children) {
-        const cb = await fetchText(child, 12_000);
+        const cb = await fetchText(child);
         if (cb) {
           const parsed = parseSitemap(cb, lastmods);
           locs = locs.concat(parsed);
@@ -134,10 +128,10 @@ export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<Llms
   async function worker() {
     while (queue.length) {
       const url = queue.shift()!;
-      const html = (await fetchText(url, 10_000)) || "";
+      const html = (await fetchText(url)) || "";
       if (!html) {
         skipped++;
-        return;
+        continue;
       }
       const path = (() => {
         try {
@@ -151,10 +145,10 @@ export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<Llms
         html.match(/<meta\s+name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] ||
           html.match(/<meta\s+content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] || ""
       );
-      const h1 = decode((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "").replace(/<[^>]+>/g, " "));
+      const h1 = decode((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "").replace(/<[^>]+>/g, " "));
       if (!title && !description && !h1) {
         skipped++;
-        return;
+        continue;
       }
       pages.push({
         url,
@@ -175,7 +169,7 @@ export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<Llms
     : origin.hostname;
 
   // факты с главной: телефон, почта, цены
-  const homeHtml = home ? await fetchText(home.url, 8_000) : null;
+  const homeHtml = home ? await fetchText(home.url) : null;
   const facts: string[] = [];
   if (homeHtml) {
     const text = decode(homeHtml.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " "));
@@ -206,7 +200,6 @@ export async function buildLlmsTxt(rawSite: string, maxPages = 50): Promise<Llms
     for (const f of facts) lines.push(`- ${f}`);
     lines.push("");
   }
-  lines.push(`<!-- Сгенерировано INSONT (insont.ru) по sitemap: ${pages.length} страниц, ${new Date().toISOString().slice(0, 10)} -->`);
 
   return {
     markdown: lines.join("\n"),

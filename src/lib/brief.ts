@@ -1,4 +1,4 @@
-const UA = "InsontBrief/1.0 (+https://insont.ru)";
+import { fetchChain } from "./public-tools";
 
 export type BriefPage = {
   url: string;
@@ -41,13 +41,9 @@ function heads(html: string, tag: "h1" | "h2" | "h3") {
 async function fetchPage(url: string): Promise<BriefPage> {
   const empty: BriefPage = { url, ok: false, title: "", h1: [], h2: [], words: 0, tables: 0, questions: [], schema: [] };
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return empty;
-    const html = (await res.text()).slice(0, 500_000);
+    const r = await fetchChain(url);
+    if (r.error || r.status < 200 || r.status >= 300) return empty;
+    const html = r.html.slice(0, 500_000);
     const title = strip((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || "");
     const h2 = heads(html, "h2");
     const words = strip(html).split(/\s+/).filter(Boolean).length;

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 type PageEntry = { url: string; title: string; source: string };
-type Conflict = { keywords: string[]; pages: PageEntry[]; severity: string; recommendation: string };
+type Conflict = { keywords: string[]; pages: PageEntry[]; severity: string; recommendation: string; overlap?: number };
 type Report = { totalPages: number; totalConflicts: number; conflicts: Conflict[]; message?: string };
 
 const SEV: Record<string, string> = { высокая: "bg-red-50 text-red-700", средняя: "bg-amber-50 text-amber-700", низкая: "bg-green-50 text-green-700" };
@@ -32,7 +32,7 @@ export function CannibalizationTool() {
     <div className="card p-6 md:p-8">
       <p className="mb-4 text-sm text-muted">
         Вставьте заголовки (title или H1) ваших страниц — по одному на строку, до 50.
-        Найдём пары с пересекающимся интентом.
+        Найдём пары, которые претендуют на один запрос.
       </p>
       <textarea
         className="input min-h-[140px] font-mono text-sm"
@@ -73,6 +73,7 @@ export function CannibalizationTool() {
                 <div key={i} className="border-b border-line p-3 last:border-b-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${SEV[c.severity] || ""}`}>{c.severity}</span>
+                    {c.overlap !== undefined && <span className="text-xs text-muted">совпадение {c.overlap} %</span>}
                     <span className="text-xs text-muted">слова: {c.keywords.join(", ") || "—"}</span>
                   </div>
                   {c.pages.map((p, j) => (

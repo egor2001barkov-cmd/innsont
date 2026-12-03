@@ -12,18 +12,16 @@ export type SiteScan = {
   pages: PageProbe[];
 };
 
-const UA = "InsontAudit/1.0 (+https://insont.ru)";
+import { fetchChain } from "./public-tools";
 
+/** Запрос идёт через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется */
 async function probe(url: string): Promise<PageProbe & { body?: string }> {
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,text/plain,application/xml" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(5000),
-    });
-    const body = await res.text();
+    const r = await fetchChain(url);
+    if (r.error) return { url, ok: false, status: r.status || null, title: "" };
+    const body = r.html;
     const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || "";
-    return { url, ok: res.ok, status: res.status, title, body: body.slice(0, 80_000) };
+    return { url, ok: r.status >= 200 && r.status < 300, status: r.status, title, body: body.slice(0, 80_000) };
   } catch {
     return { url, ok: false, status: null, title: "" };
   }

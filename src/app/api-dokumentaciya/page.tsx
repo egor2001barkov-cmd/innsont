@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "API INSONT: документация",
+  title: "API INSONT: документация методов",
   description:
     "Программный интерфейс INSONT: аудит внутренней перелинковки, Яндекс-аудит, Вордстат, Вебмастер, анализ конкурентов. Доступ по ключу на тарифе «Рост».",
   alternates: { canonical: "/api-dokumentaciya" },

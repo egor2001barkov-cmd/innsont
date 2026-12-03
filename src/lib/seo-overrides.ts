@@ -312,7 +312,7 @@ export const SEO_OVERRIDES: Record<string, SeoOverride> = {
       "Вклады, ИИС и кредиты: свежие цифры на страницах, в Яндексе, Google и ответах нейросетей. Доходность от себя не дописываем и не обещаем.",
   },
   "/resheniya/internet-magaziny": {
-    title: "INSONT для интернет-магазинов: товары в ответах ИИ",
+    title: "GEO-продвижение интернет-магазина: что делаем и цены",
   },
   "/resheniya/kliniki": {
     description:

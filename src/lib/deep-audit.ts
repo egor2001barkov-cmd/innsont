@@ -1,6 +1,5 @@
 import { analyze } from "./humanizer";
-
-const UA = "InsontAudit/1.0 (+https://insont.ru)";
+import { fetchChain } from "./public-tools";
 
 export type DeepPage = {
   url: string;
@@ -74,12 +73,13 @@ const ldTypes = (html: string) => {
   return [...found];
 };
 
+/** Запрос идёт через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется */
 async function get(url: string) {
   const t0 = performance.now();
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,application/xml" }, redirect: "follow", signal: AbortSignal.timeout(12_000) });
-    const body = await res.text();
-    return { url, status: res.status, body, ms: Math.round(performance.now() - t0) };
+    const r = await fetchChain(url);
+    if (r.error) return { url, status: 0, body: "", ms: Math.round(performance.now() - t0) };
+    return { url, status: r.status, body: r.html, ms: Math.round(performance.now() - t0) };
   } catch {
     return { url, status: 0, body: "", ms: Math.round(performance.now() - t0) };
   }

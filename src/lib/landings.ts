@@ -1,3 +1,4 @@
+import { fetchChain } from "./public-tools";
 import { landingCandidates, type Competitor } from "./spheres";
 
 export type FoundLanding = {
@@ -10,8 +11,6 @@ export type FoundLanding = {
   live: boolean;
   matched: string[];
 };
-
-const UA = "InsontResearch/1.0 (+https://insont.ru)";
 
 function decode(html: string) {
   return html
@@ -37,20 +36,17 @@ export async function probeUrl(url: string): Promise<{
   live: boolean;
 }> {
   try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(2800),
-    });
-    const html = await res.text();
+    const r = await fetchChain(url);
+    if (r.error) return { status: null, title: "", snippet: "", live: false };
+    const html = r.html;
     const title = pick(html, /<title[^>]*>([\s\S]*?)<\/title>/i);
     const desc = pick(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)/i);
     const h1 = pick(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i);
     return {
-      status: res.status,
+      status: r.status,
       title: title || h1 || url,
       snippet: desc || h1,
-      live: res.ok,
+      live: r.status >= 200 && r.status < 300,
     };
   } catch {
     return { status: null, title: "", snippet: "", live: false };
@@ -58,12 +54,9 @@ export async function probeUrl(url: string): Promise<{
 }
 
 async function readLocs(url: string): Promise<string[]> {
-  const res = await fetch(url, {
-    headers: { "User-Agent": UA },
-    signal: AbortSignal.timeout(2500),
-  });
-  if (!res.ok) return [];
-  const xml = (await res.text()).slice(0, 400_000);
+  const r = await fetchChain(url).catch(() => null);
+  if (!r || r.error || r.status !== 200) return [];
+  const xml = r.html.slice(0, 400_000);
   return [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map((m) => decode(m[1]));
 }
 

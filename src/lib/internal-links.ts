@@ -1,4 +1,4 @@
-const UA = "InsontLinks/1.0 (+https://insont.ru)";
+import { fetchChain } from "./public-tools";
 
 export type InternalLinkEdge = { from: string; to: string; anchor: string };
 
@@ -19,18 +19,11 @@ export type InternalLinksAudit = {
   notes: string[];
 };
 
+/** Запрос через общую цепочку: внутренние адреса не запрашиваются, каждый переход проверяется */
 async function fetchText(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "text/html,application/xml,text/plain" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return null;
-    return await res.text();
-  } catch {
-    return null;
-  }
+  const r = await fetchChain(url);
+  if (r.error || r.status !== 200) return null;
+  return r.html;
 }
 
 function normalizeUrl(raw: string, base: string): string | null {

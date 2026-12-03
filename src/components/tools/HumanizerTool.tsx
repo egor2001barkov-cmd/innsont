@@ -8,7 +8,8 @@ type Report = { score: number; totalPatterns: number; totalHits: number; pattern
 
 const SEV: Record<string, string> = { высокая: "bg-red-50 text-red-700", средняя: "bg-amber-50 text-amber-700", низкая: "bg-green-50 text-green-700" };
 
-export function HumanizerTool() {
+/** reportOnly — режим «проверить текст»: без автоочистки, только отчёт по паттернам. */
+export function HumanizerTool({ reportOnly = false }: { reportOnly?: boolean } = {}) {
   const [text, setText] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [cleaned, setCleaned] = useState("");
@@ -20,13 +21,13 @@ export function HumanizerTool() {
     setBusy(true); setErr(""); setReport(null); setCleaned("");
     const res = await fetch("/api/tools/humanizer", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, autoFix: auto }),
+      body: JSON.stringify({ text, autoFix: auto && !reportOnly }),
     });
     const data = (await res.json().catch(() => ({}))) as { report?: Report; error?: string };
     setBusy(false);
     if (!res.ok || !data.report) { setErr(data.error || "Ошибка"); return; }
     setReport(data.report);
-    if (auto && data.report.cleanedText) setCleaned(data.report.cleanedText);
+    if (auto && !reportOnly && data.report.cleanedText) setCleaned(data.report.cleanedText);
   }
 
   const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
@@ -34,11 +35,17 @@ export function HumanizerTool() {
   return (
     <div className="card p-6 md:p-8">
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted">Вставьте текст — найдём 18 ИИ-паттернов и покажем скор.</p>
-        <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="accent-orange" />
-          Автоочистка
-        </label>
+        <p className="text-sm text-muted">
+          {reportOnly
+            ? "Вставьте текст — покажем, есть ли в нём машинные обороты и где именно."
+            : "Вставьте текст — найдём машинные обороты и покажем, что стоит убрать."}
+        </p>
+        {!reportOnly && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="accent-orange" />
+            Автоочистка
+          </label>
+        )}
       </div>
       <textarea
         className="input min-h-[160px] font-mono text-sm"
@@ -91,7 +98,7 @@ export function HumanizerTool() {
             </div>
           )}
 
-          {auto && cleaned && (
+          {auto && !reportOnly && cleaned && (
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-sm font-semibold">Очищенный текст</span>

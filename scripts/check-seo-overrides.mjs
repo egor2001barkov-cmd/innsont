@@ -33,3 +33,18 @@ for (const [p, o] of Object.entries(SEO_OVERRIDES)) {
 }
 console.log(rows.sort().join("\n"));
 console.log(`\nвсего: ${rows.length}, вне норм: ${bad}`);
+
+// Реестр бесплатных инструментов: те же нормы для title и description
+const { SITE_TOOLS } = await import(pathToFileURL(path.join(here, "../src/lib/tools-registry.ts")).href);
+let toolBad = 0;
+for (const t of SITE_TOOLS) {
+  const tl = (t.title + " | INSONT").length;
+  const dl = t.description.length;
+  const flags = [];
+  if (tl > 70 || tl < 36) flags.push(`заголовок ${tl}`);
+  if (dl > 160 || dl < 120) flags.push(`описание ${dl}`);
+  if (flags.length) toolBad++;
+  console.log(`${flags.length ? "!" : " "} ${t.path.padEnd(46)} T${String(tl).padStart(3)} D${String(dl).padStart(3)} ${flags.join(", ")}`);
+}
+console.log(`\nинструментов: ${SITE_TOOLS.length}, вне норм: ${toolBad}`);
+if (toolBad) process.exitCode = 1;
