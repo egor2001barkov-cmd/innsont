@@ -41,5 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Runtime-данные кабинета: живут только на сервере, не в git
-/data/referrals.json
+# Runtime-данные кабинета (аккаунты, сессии, токены сброса, заявки на счёт, ключи API, рефералка):
+# живут только на сервере, не в git
+/data/

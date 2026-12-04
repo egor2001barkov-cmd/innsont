@@ -3,7 +3,11 @@
  *
  * Правила (аудит кабинета 26.11.2026, M8):
  * — обходится вся карта сайта (адрес из robots.txt или /sitemap.xml, индекс карт раскрывается);
- *   если страниц больше лимита, адреса берутся равномерно по всей карте;
+ *   если адресов в карте больше лимита, обход идёт от главной по ссылкам, пока хватает лимита;
+ * — сироты и оценка структуры считаются только по полному обходу. На неполном страница без
+ *   ссылок с открытых страниц — лишь кандидат в сироты: на неё может ссылаться неоткрытая;
+ * — без карты сайта сирот найти нельзя (обход идёт по ссылкам, у каждой открытой страницы
+ *   входящая уже есть) — оценка не выводится;
  * — навигация — только ссылки из шапки, подвала, меню и сайдбара (по разметке), а не «всё,
  *   на что ссылаются 80 % страниц»: иначе настоящие страницы попадали в навигацию;
  * — служебные страницы (политика, контакты, корзина) сиротами не считаются;
@@ -42,8 +46,10 @@ export type InternalLinkEdge = { from: string; to: string; anchor: string; nav: 
 
 export type InternalLinksAudit = {
   site: string;
-  /** Оценка структуры /100 по методике скилла internal-linking */
-  score: number;
+  /** Оценка структуры /100 по методике скилла internal-linking; null — обход неполный, оценку не выводим */
+  score: number | null;
+  /** все адреса карты сайта открыты: сироты точные, оценка показывается */
+  complete: boolean;
   pagesScanned: number;
   pagesFoundInSitemap: number;
   contentPages: number;
@@ -54,7 +60,10 @@ export type InternalLinksAudit = {
   contextualLinks: number;
   navPages: number;
   genericAnchors: number;
+  /** текстовые страницы без единой ссылки из текста; заполняется только при полном обходе */
   orphans: string[];
+  /** то же на неполном обходе: ссылки с открытых страниц нет, но неоткрытые могут ссылаться */
+  possibleOrphans: string[];
   lowIncoming: { url: string; incoming: number }[];
   topTargets: { url: string; incoming: number }[];
   anchors: { anchor: string; count: number }[];
@@ -70,11 +79,17 @@ export type Crawl = {
   hosts: Set<string>;
   pages: Page[];
   sitemapUrls: number;
+  /** адреса карты сайта (нормализованные, того же хоста) */
+  sitemap: string[];
   fromSitemap: boolean;
   planned: number;
   failed: number;
   redirected: number;
+  /** адреса, которые не открылись или отдали не HTML */
+  broken: string[];
   stopped: "done" | "pages" | "time";
+  /** карта сайта есть и каждый её адрес открыт (или не открылся, но ссылки на него известны) */
+  complete: boolean;
   notes: string[];
 };
 
@@ -317,8 +332,8 @@ const LIST_LAST = new Set([
 ]);
 const LIST_ANY = new Set(["category", "categories", "tag", "tags", "product-category", "page", "author", "authors", "filter"]);
 
-/** Тип страницы по адресу, объёму текста и плотности ссылок */
-export function pageKindOf(url: string, words: number, linkDensity: number): PageKind {
+/** Тип страницы, который виден по одному адресу; null — адрес обычный, тип решит текст страницы */
+function kindByUrl(url: string): PageKind | null {
   let path = "/";
   try {
     path = new URL(url).pathname.replace(/\/+$/, "") || "/";
@@ -329,8 +344,15 @@ export function pageKindOf(url: string, words: number, linkDensity: number): Pag
   const last = segs[segs.length - 1] || "";
   const short = segs.length <= 2;
   if (short && (SERVICE_LAST_EXACT.has(last) || SERVICE_LAST_PREFIX.some((p) => last.startsWith(p)))) return "service";
-  if (segs.some((s) => LIST_ANY.has(s)) || (short && LIST_LAST.has(last)) || linkDensity > 0.5 || words < 120) return "list";
-  return "content";
+  if (segs.some((s) => LIST_ANY.has(s)) || (short && LIST_LAST.has(last))) return "list";
+  return null;
+}
+
+/** Тип страницы по адресу, объёму текста и плотности ссылок */
+export function pageKindOf(url: string, words: number, linkDensity: number): PageKind {
+  const byUrl = kindByUrl(url);
+  if (byUrl) return byUrl;
+  return linkDensity > 0.5 || words < 120 ? "list" : "content";
 }
 
 // ─── Тема страницы ───────────────────────────────────────────────────────────
@@ -480,9 +502,12 @@ async function fetchPage(url: string): Promise<Page | null> {
   return { requested: url, ...parsePage(r.html, final) };
 }
 
+const FILE_RX = /\.(pdf|jpg|jpeg|png|gif|webp|svg|zip|docx?|xlsx?|mp4|xml|json)$/i;
+
 /**
- * Обход сайта: адреса из карты сайта (вся карта; при превышении лимита — равномерно),
- * без карты — от главной по внутренним ссылкам.
+ * Обход сайта: вся карта сайта, если она помещается в лимит; если карта больше лимита —
+ * от главной по внутренним ссылкам, а остатком лимита — адреса карты, до которых по ссылкам
+ * добраться нельзя. Без карты — от главной по ссылкам.
  */
 export async function crawlSite(rawSite: string, opts: CrawlOptions = {}): Promise<Crawl | { error: string }> {
   let origin: string;
@@ -501,113 +526,156 @@ export async function crawlSite(rawSite: string, opts: CrawlOptions = {}): Promi
 
   const map = await readSitemap(origin);
   const focus = (opts.focusTargets || []).map((t) => normalizeUrl(t, origin)).filter((t): t is string => Boolean(t));
-  let planned: string[] = [];
-  let sitemapUrls = 0;
   const fromSitemap = map.urls.length > 0;
+  let sitemap: string[] = [];
   if (fromSitemap) {
     for (const u of map.urls) {
       const h = hostOf(u);
       if (h) hosts.add(h);
     }
-    const unique = [...new Set(map.urls.map((u) => normalizeUrl(u, origin)).filter((u): u is string => Boolean(u) && internal(u!)))];
-    sitemapUrls = unique.length;
-    planned = pickEvenly(unique, budget);
-    for (const f of focus) {
-      if (unique.includes(f) && !planned.includes(f)) planned = [f, ...planned].slice(0, budget);
-    }
+    sitemap = [...new Set(map.urls.map((u) => normalizeUrl(u, origin)).filter((u): u is string => Boolean(u) && internal(u!)))];
   } else {
     notes.push(
       map.declared
         ? "Карта сайта из robots.txt не открылась — обход начат с главной страницы по ссылкам"
         : "robots.txt и sitemap.xml не дали адресов — обход начат с главной страницы по ссылкам"
     );
-    for (const f of focus) if (!planned.includes(f)) planned.push(f);
-    planned.push(`${origin}/`);
   }
+  const sitemapUrls = sitemap.length;
+  const seeds = [...new Set([...focus, `${origin}/`])];
+  let planned = fromSitemap ? sitemapUrls : 0;
 
   const pages: Page[] = [];
-  let failed = 0;
+  const broken: string[] = [];
   let redirected = 0;
   let stopped: Crawl["stopped"] = "done";
   const seen = new Set<string>();
+  /** адреса, которые уже запрашивали: открыты или не открылись */
+  const tried = new Set<string>();
   const accept = (page: Page, requested: string) => {
     if (page.url !== requested) redirected++;
     if (seen.has(page.url)) return;
     seen.add(page.url);
     pages.push(page);
   };
+  const overTime = () => {
+    if (Date.now() <= deadline) return false;
+    stopped = "time";
+    return true;
+  };
+  /** остановка меняется внутри вложенных функций, поэтому читаем её через вызов */
+  const state = (): Crawl["stopped"] => stopped;
 
-  if (fromSitemap) {
+  /** Готовый список адресов (вся карта или её остаток) — параллельно по 6 */
+  async function openList(list: string[]) {
     let cursor = 0;
     await Promise.all(
-      Array.from({ length: Math.min(6, planned.length) }, async () => {
-        while (cursor < planned.length) {
-          if (Date.now() > deadline) {
-            stopped = "time";
-            return;
-          }
-          const url = planned[cursor++];
+      Array.from({ length: Math.min(6, list.length) }, async () => {
+        while (cursor < list.length) {
+          if (overTime()) return;
+          const url = list[cursor++];
+          tried.add(url);
           const page = await fetchPage(url);
           if (!page) {
-            failed++;
+            broken.push(url);
             continue;
           }
           accept(page, url);
         }
       })
     );
-    if (stopped === "done" && sitemapUrls > planned.length) stopped = "pages";
-  } else {
-    const queue = [`${origin}/`];
-    const enqueued = new Set(queue);
-    while (queue.length && pages.length < budget) {
-      if (Date.now() > deadline) {
-        stopped = "time";
-        break;
+  }
+
+  /** От затравочных адресов по внутренним ссылкам, уровень за уровнем, пока есть лимит.
+   *  Внутри уровня первыми открываются страницы, на которые ведут ссылки из текста, затем найденные
+   *  через меню, последними — адреса с параметрами: так в лимит попадает основная часть ссылок из текста */
+  async function followLinks(): Promise<boolean> {
+    let level: { to: string; nav: boolean; query: boolean }[] = seeds.map((to) => ({ to, nav: false, query: false }));
+    let next: { to: string; nav: boolean; query: boolean }[] = [];
+    const enqueued = new Set(seeds);
+    const rest = () => level.length + next.length;
+    const byKind = (a: { nav: boolean; query: boolean }, b: { nav: boolean; query: boolean }) =>
+      Number(a.query) - Number(b.query) || Number(a.nav) - Number(b.nav);
+    while (rest() > 0 && pages.length < budget) {
+      if (overTime()) break;
+      if (!level.length) {
+        level = next.sort(byKind);
+        next = [];
       }
-      const batch = queue.splice(0, 6);
-      const got = await Promise.all(batch.map(fetchPage));
+      const batch = level.splice(0, Math.min(6, budget - pages.length));
+      const got = await Promise.all(batch.map((x) => fetchPage(x.to)));
       got.forEach((page, i) => {
+        tried.add(batch[i].to);
         if (!page) {
-          failed++;
+          broken.push(batch[i].to);
           return;
         }
-        accept(page, batch[i]);
+        accept(page, batch[i].to);
         for (const l of page.links) {
-          if (internal(l.to) && !enqueued.has(l.to) && !/\.(pdf|jpg|jpeg|png|gif|webp|svg|zip|docx?|xlsx?|mp4|xml|json)$/i.test(l.to)) {
-            enqueued.add(l.to);
-            queue.push(l.to);
-          }
+          if (!internal(l.to) || FILE_RX.test(l.to) || enqueued.has(l.to) || tried.has(l.to)) continue;
+          enqueued.add(l.to);
+          next.push({ to: l.to, nav: l.nav, query: l.to.includes("?") });
         }
       });
-      queue.splice(budget);
     }
-    if (pages.length >= budget) stopped = "pages";
+    // true — ссылки кончились раньше лимита: всё, что достижимо с затравок, открыто
+    if (rest() > 0 && state() === "done") stopped = "pages";
+    return rest() === 0;
+  }
+
+  if (fromSitemap && sitemapUrls <= budget) {
+    await openList(sitemap);
+  } else {
+    const exhausted = await followLinks();
+    if (fromSitemap && exhausted && state() === "done") {
+      // до части адресов карты по ссылкам с главной не добраться: открываем их остатком лимита
+      const rest = sitemap.filter((u) => !tried.has(u));
+      if (rest.length) await openList(pickEvenly(rest, Math.max(0, budget - pages.length)));
+    } else if (fromSitemap) {
+      planned = sitemapUrls;
+    }
   }
 
   if (!pages.length) return { error: "Не удалось загрузить ни одной страницы сайта" };
 
+  const failed = broken.length;
   const kinds = { content: 0, list: 0, service: 0 };
   for (const p of pages) kinds[p.kind]++;
+  const notTried = () => sitemap.filter((u) => !tried.has(u)).length;
+  const complete = fromSitemap && state() === "done" && notTried() === 0;
   if (fromSitemap) {
     const src = map.declared ? "robots.txt" : "sitemap.xml";
     notes.push(`В карте сайта (${src}) ${sitemapUrls} адресов, открыто ${pages.length}`);
-    if (stopped === "pages") notes.push("Проверены не все адреса: взяты равномерно по всей карте, чтобы попали все разделы. Для полного обхода увеличьте число страниц");
+    if (!complete && state() === "done") {
+      notes.push(
+        `Карта сайта больше лимита: открыто всё, что достижимо с главной по ссылкам, и ещё часть адресов карты. ` +
+          `Не проверено ${notTried()}: у кандидатов в сироты могут быть ссылки с них. ` +
+          `Для точного результата нужен полный обход: число страниц не меньше ${sitemapUrls} (в кабинете)`
+      );
+    } else if (!complete) {
+      notes.push(
+        `Карта сайта больше лимита: обход шёл от главной по ссылкам и прерван. Сирот и оценки нет: на страницы могут ссылаться неоткрытые. ` +
+          `Для точного результата нужен полный обход: число страниц не меньше ${sitemapUrls} (в кабинете)`
+      );
+    }
   }
-  if (stopped === "time") {
+  if (state() === "time") {
+    notes.push(`Обход остановлен по времени: открыто ${pages.length} страниц. Увеличьте лимит страниц или повторите позже`);
+  }
+  if (!fromSitemap) {
     notes.push(
-      fromSitemap
-        ? `Обход остановлен по времени: открыто ${pages.length} из ${planned.length} адресов. Увеличьте лимит страниц или повторите позже`
-        : `Обход остановлен по времени: открыто ${pages.length} страниц. Увеличьте лимит страниц или повторите позже`
+      "Без карты сайта сирот найти нельзя: обход идёт по ссылкам, и у каждой открытой страницы входящая уже есть. Оценка не выводится. Добавьте sitemap.xml и укажите его в robots.txt"
     );
   }
-  if (failed) notes.push(`${failed} адресов не открылись или отдали не HTML`);
+  if (failed) {
+    const shown = broken.slice(0, 3).map((u) => u.replace(/^https?:\/\/[^/]+/, "")).join(", ");
+    notes.push(`${failed} адресов не открылись или отдали не HTML: ${shown}${failed > 3 ? "…" : ""}`);
+  }
   if (redirected) notes.push(`${redirected} адресов отдают редирект: в карте сайта должен стоять конечный адрес`);
   if (!pages.some((p) => p.navFound) && pages.length >= 3) notes.push("Шапка, подвал и меню не распознаны ни на одной странице: навигационные ссылки могли попасть в ссылки из текста");
-  if (stopped !== "done") notes.push("Обход неполный: сироты посчитаны только по открытым страницам, часть из них может иметь входящие с непроверенных");
   notes.push(`Страниц: текстовых ${kinds.content}, разделов и подборок ${kinds.list}, служебных ${kinds.service} (политика, контакты, корзина — сиротами не считаются)`);
 
-  return { origin, hosts, pages, sitemapUrls, fromSitemap, planned: planned.length, failed, redirected, stopped, notes };
+  return { origin, hosts, pages, sitemapUrls, sitemap, fromSitemap, planned, failed, redirected, broken, stopped, complete, notes };
 }
 
 // ─── Аудит ───────────────────────────────────────────────────────────────────
@@ -647,7 +715,14 @@ export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
   const pages = crawl.pages;
   const scanned = new Set(pages.map((p) => p.url));
   const content = pages.filter((p) => p.kind === "content" && !isRoot(p.url));
-  const orphans = content.filter((p) => !incoming.has(p.url)).map((p) => p.url);
+  const unlinked = content.filter((p) => !incoming.has(p.url)).map((p) => p.url);
+  // адреса карты, которые не открывались: тип виден по адресу, ссылки с открытых страниц известны
+  const broken = new Set(crawl.broken);
+  const notOpened = crawl.sitemap.filter((u) => !scanned.has(u) && !isRoot(u) && !broken.has(u) && kindByUrl(u) === null);
+  const candidates = [...unlinked, ...notOpened.filter((u) => !incoming.has(u))];
+  // точный вывод — только по полному обходу; на неполном страницы без ссылок с открытых — кандидаты
+  const orphans = crawl.complete ? candidates : [];
+  const possibleOrphans = crawl.complete ? [] : candidates;
   const lowIncoming = content
     .filter((p) => incoming.get(p.url) === 1)
     .map((p) => ({ url: p.url, incoming: 1 }));
@@ -672,11 +747,15 @@ export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
   const topicByPage = new Map(pages.map((p) => [p.url, topicOf(p, true)]));
   const wide = siteWideWords(pages, topicByPage);
   const suggestions: InternalLinksAudit["suggestions"] = [];
-  for (const target of orphans.slice(0, 15)) {
-    const tw = topicByPage.get(target) || new Set<string>();
+  for (const target of [...orphans, ...possibleOrphans].slice(0, 15)) {
+    const targetPage = pages.find((p) => p.url === target);
+    // у неоткрытого адреса заголовков нет — тему даёт только сам адрес
+    const tw = targetPage ? topicByPage.get(target) || new Set<string>() : topicWords(slugText(target));
     const section = sectionOf(target);
-    const best = relevantDonors(pages, target, tw, topicByPage, linkedFrom.get(target) || new Set(), wide)
-      .sort((a, b) => b.overlap.length - a.overlap.length || Number(sectionOf(b.page.url) === section) - Number(sectionOf(a.page.url) === section) || b.page.words - a.page.words)[0];
+    const best = tw.size
+      ? relevantDonors(pages, target, tw, topicByPage, linkedFrom.get(target) || new Set(), wide)
+          .sort((a, b) => b.overlap.length - a.overlap.length || Number(sectionOf(b.page.url) === section) - Number(sectionOf(a.page.url) === section) || b.page.words - a.page.words)[0]
+      : undefined;
     suggestions.push(
       best
         ? {
@@ -689,12 +768,15 @@ export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
             target,
             donor: "",
             overlap: [],
-            reason: "Страницы той же темы с текстом не нашлись: добавить ссылку можно только вручную",
+            reason: targetPage
+              ? "Страницы той же темы с текстом не нашлись: добавить ссылку можно только вручную"
+              : "Адрес из карты сайта не открыт и тема по нему не видна: донора подберёт полный обход",
           }
     );
   }
 
   // Оценка структуры /100 (скилл internal-linking): −10 за сироту, −10 за раздел-остров; пол 0.
+  // Выводится только по полному обходу: на неполном число сирот неизвестно
   let penalty = orphans.length * 10;
   const sections = new Map<string, Set<string>>();
   for (const p of pages) {
@@ -707,11 +789,12 @@ export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
     const linkedInside = ctx.some((e) => (sectionOf(e.from) || "/") === sec && (sectionOf(e.to) || "/") === sec);
     if (!linkedInside) penalty += 10;
   }
-  const score = Math.max(0, Math.min(100, 100 - penalty));
+  const score = crawl.complete ? Math.max(0, Math.min(100, 100 - penalty)) : null;
 
   return {
     site: crawl.origin,
     score,
+    complete: crawl.complete,
     pagesScanned: pages.length,
     pagesFoundInSitemap: crawl.sitemapUrls,
     contentPages: content.length,
@@ -723,6 +806,7 @@ export function auditFromCrawl(crawl: Crawl): InternalLinksAudit {
     navPages: pages.filter((p) => p.navFound).length,
     genericAnchors,
     orphans,
+    possibleOrphans,
     lowIncoming,
     topTargets,
     anchors,
@@ -860,9 +944,11 @@ export function campaignFromCrawl(crawl: Crawl, focusTargets: string[] = []): Li
   const byUrl = new Map(pages.map((p) => [p.url, p]));
   const focus = focusTargets.map((t) => normalizeUrl(t, crawl.origin)).filter((t): t is string => Boolean(t) && byUrl.has(t!));
   const orphanList = audit.orphans;
+  // кандидаты в сироты на неполном обходе — тоже цели: ссылка с донора той же темы полезна в любом случае
+  const candidateTargets = audit.possibleOrphans.filter((u) => byUrl.has(u));
   const lowList = audit.lowIncoming.map((x) => x.url);
   const listOrphans = pages.filter((p) => p.kind === "list" && !incoming.has(p.url) && !isRoot(p.url)).map((p) => p.url);
-  const targetQueue = [...new Set([...focus, ...orphanList, ...lowList, ...listOrphans])].slice(0, 20);
+  const targetQueue = [...new Set([...focus, ...orphanList, ...candidateTargets, ...lowList, ...listOrphans])].slice(0, 20);
 
   const links: CampaignLink[] = [];
   const rejected: { target: string; reason: string }[] = [];
@@ -910,7 +996,7 @@ export function campaignFromCrawl(crawl: Crawl, focusTargets: string[] = []): Li
           anchor: m[0].replace(/\s+/g, " "),
           target: targetUrl,
           targetTitle: cleanTitle(target.title) || targetUrl,
-          reason: `${incoming.has(targetUrl) ? `входящих из текста: ${incoming.get(targetUrl)}` : "сирота"}; общие слова: ${overlap.slice(0, 3).map((w) => `«${w}»`).join(", ")}${sectionOf(donor.url) === section ? "; тот же раздел" : ""}`,
+          reason: `${incoming.has(targetUrl) ? `входящих из текста: ${incoming.get(targetUrl)}` : crawl.complete ? "сирота" : "ссылок из текста с открытых страниц нет"}; общие слова: ${overlap.slice(0, 3).map((w) => `«${w}»`).join(", ")}${sectionOf(donor.url) === section ? "; тот же раздел" : ""}`,
           context: sentenceAround(donor.bodyNoLinks, m.index ?? 0, m[0].length),
           overlap,
         });

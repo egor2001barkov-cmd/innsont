@@ -7,7 +7,10 @@ import { saveSession, type Session } from "@/lib/session";
 type Audit = {
   mode?: "audit";
   site: string;
-  score: number;
+  /** null — обход неполный: оценку не выводим */
+  score: number | null;
+  /** вся карта сайта открыта: сироты точные */
+  complete: boolean;
   pagesScanned: number;
   pagesFoundInSitemap: number;
   contentPages: number;
@@ -18,6 +21,8 @@ type Audit = {
   navPages: number;
   genericAnchors: number;
   orphans: string[];
+  /** неполный обход: ссылки с открытых страниц нет, но неоткрытые могут ссылаться */
+  possibleOrphans: string[];
   lowIncoming: { url: string; incoming: number }[];
   topTargets: { url: string; incoming: number }[];
   anchors: { anchor: string; count: number }[];
@@ -118,9 +123,10 @@ export default function PerelinkovkaPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <p className="max-w-2xl text-sm text-[#6b7280]">
-        Обходит карту сайта целиком и делит ссылки на навигационные (шапка, подвал, меню) и ссылки из текста.
+        Обходит карту сайта и делит ссылки на навигационные (шапка, подвал, меню) и ссылки из текста.
         Сироты — текстовые страницы без ссылок из текста; для них подбирается донор той же темы.
-        Политика, контакты и корзина сиротами не считаются.
+        Политика, контакты и корзина сиротами не считаются. Если карта больше лимита, обход идёт от главной
+        по ссылкам: оценка не выводится, а страницы без ссылок с открытых — только кандидаты в сироты.
       </p>
 
       <div className="ws-card mt-3 flex flex-wrap items-center gap-3 p-4 text-[13px]">
@@ -158,13 +164,17 @@ export default function PerelinkovkaPage() {
         <>
           <div className="mt-4 grid gap-3 sm:grid-cols-4">
             {[
-              { k: "Скор структуры", v: `${audit.score}/100` },
+              audit.complete
+                ? { k: "Скор структуры", v: `${audit.score}/100` }
+                : { k: "Скор: нужен полный обход", v: "—" },
               { k: "Страниц открыто", v: audit.pagesFoundInSitemap ? `${audit.pagesScanned} из ${audit.pagesFoundInSitemap}` : audit.pagesScanned },
               { k: "Ссылок из текста", v: audit.contextualLinks },
-              { k: "Сирот", v: audit.orphans.length },
+              audit.complete
+                ? { k: "Сирот", v: String(audit.orphans.length) }
+                : { k: "Кандидатов в сироты, обход неполный", v: String(audit.possibleOrphans.length) },
             ].map((x) => (
               <div key={x.k} className="ws-card p-4 text-center">
-                <div className={`text-[26px] font-bold ${x.k.includes("Скор") ? scoreColor(audit.score) : ""}`}>{x.v}</div>
+                <div className={`text-[26px] font-bold ${x.k.includes("Скор") ? scoreColor(audit.score ?? 0) : ""}`}>{x.v}</div>
                 <div className="text-[12px] text-[#6b7280]">{x.k}</div>
               </div>
             ))}
@@ -179,6 +189,15 @@ export default function PerelinkovkaPage() {
           {audit.notes.length > 0 && (
             <p className="mt-2 text-[12.5px] text-[#9ca3af]">{audit.notes.join(" · ")}</p>
           )}
+
+          {!audit.complete && (
+            <p className="mt-2 rounded-lg bg-[#fffbeb] p-3 text-[13px] leading-relaxed text-[#92400e]">
+              {audit.pagesFoundInSitemap === 0
+                ? "Карта сайта не найдена: без неё сирот не найти, обход идёт по ссылкам. Добавьте sitemap.xml и укажите его адрес в robots.txt."
+                : `Обход неполный: оценки и сирот нет, страницы без ссылок с открытых (${audit.possibleOrphans.length}) — только кандидаты. ` +
+                  `Для точного результата выберите число страниц не меньше ${audit.pagesFoundInSitemap}.`}
+            </p>
+          )}
         </>
       )}
 
@@ -186,7 +205,9 @@ export default function PerelinkovkaPage() {
         <>
           {report.suggestions.length > 0 && (
             <div className="ws-card mt-4 overflow-x-auto">
-              <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">Сироты: откуда добавить ссылку из текста</div>
+              <div className="border-b border-[#f3f4f6] p-3 text-sm font-semibold">
+                {report.complete ? "Сироты: откуда добавить ссылку из текста" : "Кандидаты в сироты: откуда добавить ссылку из текста"}
+              </div>
               <table className="ws-table">
                 <thead>
                   <tr>

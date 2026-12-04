@@ -488,7 +488,10 @@ export function CannibalismSitemapTool() {
 
 // ─── Аудит перелинковки ──────────────────────────────────────────────────────
 type InternalLinksReport = {
-  score: number;
+  /** null — обход неполный: оценку не выводим */
+  score: number | null;
+  /** вся карта сайта открыта: сироты точные */
+  complete: boolean;
   pagesScanned: number;
   pagesFoundInSitemap: number;
   contentPages: number;
@@ -499,6 +502,8 @@ type InternalLinksReport = {
   navPages: number;
   genericAnchors: number;
   orphans: string[];
+  /** неполный обход: ссылки с открытых страниц нет, но неоткрытые могут ссылаться */
+  possibleOrphans: string[];
   lowIncoming: { url: string; incoming: number }[];
   suggestions: { target: string; donor: string; reason: string; overlap: string[] }[];
   listsWithoutTextLinks: number;
@@ -511,10 +516,12 @@ export function InternalLinksTool() {
   const [url, setUrl] = useState("");
   const { busy, err, data, run } = useRun<InternalLinksReport>();
   const r = data;
+  const score = r?.score ?? 0;
   return (
     <div className="card p-6 md:p-8">
       <p className="mb-3 text-sm text-muted">
-        Введите адрес сайта — прочитаем карту сайта (адрес из robots.txt или /sitemap.xml), откроем до 40 страниц, равномерно по всей карте, и разделим ссылки: навигационные (шапка, подвал, меню) отдельно, из текста отдельно.
+        Введите адрес сайта — прочитаем карту сайта (адрес из robots.txt или /sitemap.xml), откроем до 100 страниц и разделим ссылки: навигационные (шапка, подвал, меню) отдельно, из текста отдельно.
+        Если карта сайта больше лимита, идём от главной по ссылкам.
       </p>
       <UrlForm value={url} setValue={setUrl} busy={busy} placeholder="https://example.ru" button="Проверить перелинковку" onSubmit={() => void run("/api/tools/perelinkovka", { siteUrl: url })} />
       <Err err={err} />
@@ -522,10 +529,14 @@ export function InternalLinksTool() {
         <div className="mt-6 space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              { v: `${r.score}/100`, k: "оценка структуры", tone: r.score >= 80 ? "text-green-600" : r.score >= 50 ? "text-amber-600" : "text-red-600" },
+              r.complete
+                ? { v: `${score}/100`, k: "оценка структуры", tone: score >= 80 ? "text-green-600" : score >= 50 ? "text-amber-600" : "text-red-600" }
+                : { v: "—", k: "оценка выводится только по полному обходу", tone: "text-amber-600" },
               { v: r.pagesFoundInSitemap ? `${r.pagesScanned} из ${r.pagesFoundInSitemap}` : String(r.pagesScanned), k: "страниц открыто", tone: "" },
               { v: String(r.contextualLinks), k: "ссылок из текста", tone: "" },
-              { v: String(r.orphans.length), k: "страниц без ссылок из текста", tone: r.orphans.length ? "text-red-600" : "text-green-600" },
+              r.complete
+                ? { v: String(r.orphans.length), k: "страниц без ссылок из текста", tone: r.orphans.length ? "text-red-600" : "text-green-600" }
+                : { v: String(r.possibleOrphans.length), k: "кандидатов в сироты, обход неполный", tone: r.possibleOrphans.length ? "text-amber-600" : "text-green-600" },
             ].map((x) => (
               <div key={x.k} className="rounded-xl bg-bg p-4 text-center">
                 <div className={`text-2xl font-bold ${x.tone}`}>{x.v}</div>
@@ -538,10 +549,20 @@ export function InternalLinksTool() {
             {r.genericAnchors > 0 && `, общих анкоров вроде «подробнее» — ${r.genericAnchors}`}.
             {r.listsWithoutTextLinks > 0 && ` Разделов без единой ссылки из текста: ${r.listsWithoutTextLinks}.`}
           </p>
-          {r.notes.length > 0 && <p className="text-[12.5px] leading-relaxed text-muted">{r.notes.join(" · ")}</p>}
-          {r.orphans.length === 0 && (
-            <div className="rounded-xl bg-green-50 p-4 text-center text-sm text-green-700">Среди открытых страниц нет текстовых страниц без ссылки из текста.</div>
+          {r.complete ? (
+            r.orphans.length === 0 && (
+              <div className="rounded-xl bg-green-50 p-4 text-center text-sm text-green-700">По всей карте сайта нет текстовых страниц без ссылки из текста.</div>
+            )
+          ) : (
+            <div className="rounded-xl bg-amber-50 p-4 text-[13px] leading-relaxed text-amber-800">
+              {r.pagesFoundInSitemap === 0
+                ? "Карта сайта не найдена, и сирот по ней не найти: обход идёт по ссылкам, у каждой открытой страницы входящая уже есть. Добавьте sitemap.xml и укажите адрес в robots.txt."
+                : r.possibleOrphans.length > 0
+                  ? `Обход неполный. Страниц без ссылок из текста с открытых страниц: ${r.possibleOrphans.length}. Это кандидаты в сироты, а не сироты: на них может ссылаться неоткрытая страница. Точный результат даёт полный обход в кабинете.`
+                  : "Обход неполный: среди открытых страниц нет текстовых страниц без ссылки из текста, но сироты могли остаться среди неоткрытых. Точный результат даёт полный обход в кабинете."}
+            </div>
           )}
+          {r.notes.length > 0 && <p className="text-[12.5px] leading-relaxed text-muted">{r.notes.join(" · ")}</p>}
           {r.suggestions.length > 0 && (
             <div className="overflow-hidden rounded-xl border border-line">
               {r.suggestions.map((s) => (

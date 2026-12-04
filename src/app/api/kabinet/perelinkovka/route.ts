@@ -12,8 +12,9 @@ export const maxDuration = 240;
  * mode=audit    → граф, сироты, скор /100, доноры той же темы для сирот.
  * mode=campaign → план ссылок: донор → анкор (дословная подстрока текста донора
  *                 вне существующих ссылок) → цель, с гейтом валидации скилла.
- * Один обход сайта на запрос: карта сайта целиком (до maxPages адресов, при
- * превышении — равномерно по карте). Тело: { siteUrl, mode, maxPages?, focusTargets?: string[] }.
+ * Один обход сайта на запрос: карта сайта целиком (до maxPages адресов; если карта
+ * больше — от главной по ссылкам, и тогда score = null, сироты — только кандидаты
+ * в possibleOrphans). Тело: { siteUrl, mode, maxPages?, focusTargets?: string[] }.
  */
 export async function POST(req: Request) {
   const acc = currentAccount(req);
