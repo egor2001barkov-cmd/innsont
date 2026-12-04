@@ -5,6 +5,7 @@ import {
   activeProvider,
   cardPaymentsEnabled,
   createTochkaPayment,
+  extractWebhookToken,
   forgetWebhookKey,
   getTochkaOperation,
   mockCreatePayment,
@@ -214,16 +215,20 @@ export async function paymentStatus(id: string, deps: CallDeps = {}) {
  * Обрабатывает уведомление банка. Тело — «голая» строка JWT, подписанная RS256.
  * Коды ответа: 200 — принято (банк прекращает повторы), 503 — подтвердить не смогли
  * (операция ещё не готова или банк не отвечает) — банк повторит через 10 секунд,
- * 401 — подпись не подтвердилась.
+ * 401 — подпись не подтвердилась. Тело без подписанной строки (тестовая проверка при
+ * подписке на уведомления, чужой запрос) — 200 без действий: платёж меняет только
+ * уведомление с верной подписью.
  */
 export async function handleWebhook(body: string, deps: CallDeps = {}): Promise<{ code: number; body: unknown }> {
+  const token = extractWebhookToken(body);
+  if (!token) return { code: 200, body: { ok: true, ignored: true } };
   let key = await tochkaWebhookKey(deps);
-  let data = key ? verifyTochkaWebhook(body, key) : null;
+  let data = key ? verifyTochkaWebhook(token, key) : null;
   if (!data && key) {
     // Ключ банка мог обновиться: перечитываем один раз и проверяем заново
     forgetWebhookKey();
     key = await tochkaWebhookKey(deps);
-    data = key ? verifyTochkaWebhook(body, key) : null;
+    data = key ? verifyTochkaWebhook(token, key) : null;
   }
   if (!key) return { code: 503, body: { error: "Ключ банка недоступен" } };
   if (!data) return { code: 401, body: { error: "Подпись уведомления не подтвердилась" } };

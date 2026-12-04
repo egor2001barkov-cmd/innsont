@@ -489,6 +489,29 @@ export function verifyTochkaWebhook(token: string, key: KeyObject): Record<strin
 
 export type WebhookPayload = { operationId: string; paymentLinkId: string; status: string };
 
+const JWT_SHAPE = /^[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+$/;
+
+/**
+ * Подписанная строка из тела запроса. Уведомление об оплате — «голый» JWT; тестовая
+ * проверка при подписке на уведомления может прийти другим телом — тогда возвращаем null,
+ * и вызывающий код лишь подтверждает получение, ничего не меняя в платежах.
+ */
+export function extractWebhookToken(body: string): string | null {
+  const trimmed = body.trim();
+  if (JWT_SHAPE.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("{")) {
+    try {
+      const data = JSON.parse(trimmed) as Record<string, unknown>;
+      for (const value of Object.values(data)) {
+        if (typeof value === "string" && JWT_SHAPE.test(value)) return value;
+      }
+    } catch {
+      /* не JSON */
+    }
+  }
+  return null;
+}
+
 /** Из содержимого уведомления — только то, по чему его можно сопоставить с нашим платежом. */
 export function readWebhookPayload(data: Record<string, unknown>): WebhookPayload | null {
   if (data.webhookType !== WEBHOOK_EVENT || typeof data.operationId !== "string") return null;
