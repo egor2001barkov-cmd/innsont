@@ -195,18 +195,18 @@ export function Header() {
           </a>
           <div className="hidden items-center gap-2 lg:flex">
             {authed ? (
-              <Link href="/kabinet" className="btn-primary py-2.5 text-[14px]">
+              <Link href="/kabinet" className="btn-primary whitespace-nowrap py-2.5 text-[14px]">
                 Личный кабинет
               </Link>
             ) : (
               <>
-                <Link href="/vhod" className="btn-ghost px-3 py-2 text-[14px]">
+                <Link href="/vhod" className="btn-ghost whitespace-nowrap px-3 py-2 text-[14px]">
                   Войти
                 </Link>
-                <Link href="/demo" className="btn-outline px-4 py-2.5 text-[14px]">
+                <Link href="/demo" className="btn-outline whitespace-nowrap px-4 py-2.5 text-[14px]">
                   Заказать демо
                 </Link>
-                <Link href="/registratsiya" className="btn-primary px-4 py-2.5 text-[14px]">
+                <Link href="/registratsiya" className="btn-primary whitespace-nowrap px-4 py-2.5 text-[14px]">
                   Создать аккаунт
                 </Link>
               </>
