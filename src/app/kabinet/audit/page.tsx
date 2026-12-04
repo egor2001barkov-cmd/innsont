@@ -303,7 +303,7 @@ export default function AuditPage() {
                   className={`rounded-md px-3 py-1.5 ${depth === d ? "bg-white font-medium shadow-sm" : "text-[#6b7280]"}`}
                   onClick={() => setDepth(d)}
                 >
-                  {d}
+                  {d === "полный" ? "полный (до 200 стр.)" : d}
                 </button>
               ))}
             </div>
@@ -426,7 +426,7 @@ export default function AuditPage() {
                 <div data-testid="content-module">
                   <p className="text-[12px] font-semibold">Толщина и повторы текста</p>
                   <p className="text-[12px] text-[#6b7280]">
-                    Текстовых страниц {audit.deep.content.contentPages} (разделов и подборок {audit.deep.content.listPages}, служебных {audit.deep.content.servicePages}) ·
+                    Из {audit.deep.summary.pages} проверенных страниц: текстовых {audit.deep.content.contentPages}, разделов и подборок {audit.deep.content.listPages}, служебных {audit.deep.content.servicePages} ·
                     тонких, короче 300 слов: {audit.deep.content.thinPages} ({Math.round(audit.deep.content.thinShare * 100)}%) ·
                     с повторами чужого текста: {audit.deep.content.pagesWithRepeats} ({Math.round(audit.deep.content.repeatShare * 100)}%) ·
                     похожих пар: {audit.deep.content.duplicatePairs.length} · одинаковых title: {audit.deep.content.duplicateTitles.length}
@@ -435,6 +435,9 @@ export default function AuditPage() {
                   <p className="mt-1 text-[11px] text-[#9ca3af]">
                     Слова считаются без шапки, подвала и меню. Текст, который повторяется на половине страниц и больше, считается шаблоном и в повторы не идёт
                     {audit.deep.content.templatePassages > 0 ? ` (шаблонных отрывков: ${audit.deep.content.templatePassages})` : ""}.
+                    {audit.deep.indexing.sitemapUrls > audit.deep.summary.pages
+                      ? ` В карте сайта ${audit.deep.indexing.sitemapUrls} адресов, проверена часть: адреса взяты равномерно по карте, доли относятся к проверенным страницам.`
+                      : ""}
                   </p>
                   {audit.deep.content.thinList.length > 0 && (
                     <div className="mt-2">

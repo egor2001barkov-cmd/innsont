@@ -158,13 +158,16 @@ export function analyzeContent(ok: DeepPage[], sentencesOf: Map<string, string[]
 
   const pagesByPassage = new Map<string, Set<string>>();
   const passagesOf = new Map<string, Set<string>>();
+  /** как отрывок выглядит в тексте страницы — для показа пользователю (ключ — нормализованный) */
+  const rawOf = new Map<string, string>();
   for (const p of contentPages) {
-    const sentences = (sentencesOf.get(p.url) || []).map(normText).filter(Boolean);
+    const pairs = (sentencesOf.get(p.url) || []).map((s) => ({ norm: normText(s), raw: s.trim() })).filter((x) => x.norm);
     const own = new Set<string>();
-    for (let i = 0; i + 1 < sentences.length; i++) {
-      const key = `${sentences[i]} ${sentences[i + 1]}`.slice(0, 400);
+    for (let i = 0; i + 1 < pairs.length; i++) {
+      const key = `${pairs[i].norm} ${pairs[i + 1].norm}`.slice(0, 400);
       if (key.length < 80) continue;
       own.add(key);
+      if (!rawOf.has(key)) rawOf.set(key, `${pairs[i].raw} ${pairs[i + 1].raw}`);
       if (!pagesByPassage.has(key)) pagesByPassage.set(key, new Set());
       pagesByPassage.get(key)!.add(p.url);
     }
@@ -187,10 +190,10 @@ export function analyzeContent(ok: DeepPage[], sentencesOf: Map<string, string[]
   const pagesWithRepeats = [...repeatsOnPage.values()].filter((n) => n >= 2).length;
   const repeatShare = contentPages.length ? pagesWithRepeats / contentPages.length : 0;
   const repeatExamples = [...repeated]
-    .map((key) => ({ text: key, pages: pagesByPassage.get(key)!.size, urls: [...pagesByPassage.get(key)!].slice(0, 2) }))
+    .map((key) => ({ text: rawOf.get(key) || key, pages: pagesByPassage.get(key)!.size, urls: [...pagesByPassage.get(key)!].slice(0, 2) }))
     .sort((a, b) => b.pages - a.pages)
     .slice(0, 5)
-    .map((e) => ({ text: e.text.slice(0, 160), pages: e.pages, urls: e.urls }));
+    .map((e) => ({ text: e.text.slice(0, 220), pages: e.pages, urls: e.urls }));
 
   // страницы-дубли: больше половины отрывков одной страницы лежит и на другой
   const duplicatePairs: DeepAudit["content"]["duplicatePairs"] = [];
@@ -236,6 +239,21 @@ export function analyzeContent(ok: DeepPage[], sentencesOf: Map<string, string[]
   };
 }
 
+/** Из длинного списка — равномерно по всему списку */
+function spreadEvenly(items: string[], limit: number): string[] {
+  if (items.length <= limit) return items;
+  const out: string[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < limit; i++) {
+    const idx = Math.floor((i * items.length) / limit);
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(items[idx]);
+    }
+  }
+  return out;
+}
+
 /** Полный аудит: контент, humanizer, каннибализация, schema, AEO. Только измеренное. */
 export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPage?: (page: DeepPage, index: number, total: number) => void } = {}): Promise<DeepAudit> {
   const origin = new URL(rawSite.match(/^https?:\/\//i) ? rawSite : `https://${rawSite}`).origin;
@@ -243,7 +261,9 @@ export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPa
 
   const sitemap = await sitemapUrls(origin);
   const pool = [...new Set(sitemap)].filter((u) => !/\.(jpg|jpeg|png|webp|svg|pdf|xml|zip)$/i.test(u));
-  const sample = [origin + "/", ...pool.filter((u) => u.replace(/\/$/, "") !== origin).slice(0, maxPages - 1)];
+  const rest = pool.filter((u) => u.replace(/\/$/, "") !== origin);
+  // когда адресов больше лимита — равномерно по всей карте, а не первые подряд: иначе выборка из одного раздела
+  const sample = [origin + "/", ...(rest.length > maxPages - 1 ? spreadEvenly(rest, maxPages - 1) : rest)];
 
   const pages: DeepPage[] = [];
   /** предложения основного текста по страницам — для поиска повторов */

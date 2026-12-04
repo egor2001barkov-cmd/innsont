@@ -247,8 +247,8 @@ export function parsePage(html: string, pageUrl: string): Omit<Page, "requested"
   /** конец блока — граница предложения: иначе заголовок и абзац склеиваются */
   const sentenceBreak = () => {
     if (inNav()) return;
-    body += ". ";
-    if (!stack.some((s) => s.tag === "a")) bodyNoLinks += ". ";
+    body = withBreak(body);
+    if (!stack.some((s) => s.tag === "a")) bodyNoLinks = withBreak(bodyNoLinks);
   };
   for (const m of src.matchAll(TAG_RX)) {
     const index = m.index ?? 0;
@@ -492,6 +492,13 @@ function pickEvenly(items: string[], limit: number): string[] {
   }
   return out;
 }
+
+/** Текст с границей предложения на конце: точка ставится, только если её там ещё нет */
+const withBreak = (s: string) => {
+  if (!s) return s;
+  const t = s.replace(/\s+$/, "");
+  return /[.!?…:,;]$/.test(t) ? `${t} ` : `${t}. `;
+};
 
 async function fetchPage(url: string): Promise<Page | null> {
   const r = await fetchChain(url);

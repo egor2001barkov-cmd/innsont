@@ -180,7 +180,7 @@ export default function PerelinkovkaPage() {
             ))}
           </div>
           <p className="mt-2 text-[12.5px] text-[#6b7280]">
-            Из открытых страниц: текстовых {audit.contentPages}, разделов и подборок {audit.listPages}, служебных {audit.servicePages}.
+            Из открытых страниц: текстовых {audit.contentPages} без главной, разделов и подборок {audit.listPages}, служебных {audit.servicePages}.
             Навигационных ссылок {audit.navigationLinks}, шапка или подвал распознаны на {audit.navPages} страницах.
             {audit.genericAnchors > 0 && ` Общих анкоров («подробнее», «далее»): ${audit.genericAnchors}.`}
             {audit.listsWithoutTextLinks > 0 && ` Разделов без единой ссылки из текста: ${audit.listsWithoutTextLinks}.`}

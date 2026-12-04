@@ -545,7 +545,7 @@ export function InternalLinksTool() {
             ))}
           </div>
           <p className="text-[13px] leading-relaxed text-muted">
-            Текстовых страниц {r.contentPages}, разделов и подборок {r.listPages}, служебных {r.servicePages}. Навигационных ссылок {r.navigationLinks}, из текста {r.contextualLinks}
+            Текстовых страниц {r.contentPages} без главной, разделов и подборок {r.listPages}, служебных {r.servicePages}. Навигационных ссылок {r.navigationLinks}, из текста {r.contextualLinks}
             {r.genericAnchors > 0 && `, общих анкоров вроде «подробнее» — ${r.genericAnchors}`}.
             {r.listsWithoutTextLinks > 0 && ` Разделов без единой ссылки из текста: ${r.listsWithoutTextLinks}.`}
           </p>
