@@ -1,19 +1,20 @@
 import { NextResponse } from "next/server";
 import { badRequest, currentAccount, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, trySpend } from "@/lib/store/accounts";
-import { auditSite } from "@/lib/site-audit";
+import { applyContentToAudit, auditSite } from "@/lib/site-audit";
 import { deepAudit } from "@/lib/deep-audit";
+import { indexShareFor } from "@/lib/index-share";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** SSE-аудит: этапы и живые страницы вместо «Обходим…». */
+/** SSE-аудит: этапы и живые страницы вместо «Обходим…». Оценка в «done» учитывает состояние текста. */
 export async function POST(req: Request) {
   const acc = currentAccount(req);
   if (!acc) return unauthorized();
 
-  const body = (await req.json().catch(() => ({}))) as { site?: string; maxPages?: number };
+  const body = (await req.json().catch(() => ({}))) as { site?: string; maxPages?: number; projectId?: string };
   const site = String(body.site || "").trim();
   if (!site) return badRequest("Нужен адрес сайта");
 
@@ -55,8 +56,11 @@ export async function POST(req: Request) {
             });
           },
         });
-        send({ type: "status", label: "Собираем план действий", progress: 94 });
-        send({ type: "done", audit, deep, profile: publicProfile(acc) });
+        send({ type: "status", label: "Считаем тонкие страницы, повторы и долю в поиске", progress: 92 });
+        const index = await indexShareFor(acc.id, body.projectId, deep.indexing.sitemapUrls);
+        const finalAudit = applyContentToAudit(audit, deep, index);
+        send({ type: "status", label: "Собираем план действий", progress: 95 });
+        send({ type: "done", audit: finalAudit, deep, profile: publicProfile(acc) });
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : "Аудит прервался" });
       } finally {

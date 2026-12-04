@@ -144,6 +144,24 @@ async function wmCall(
   return { ok: true, data: await res.json().catch(() => null) };
 }
 
+/** Число страниц из поля любого вида: число, {value}, {search_results: …} или сумма по вложенным полям */
+function numOf(v: unknown): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    for (const k of ["search_results", "value", "indexed_pages", "pages"]) {
+      if (typeof o[k] === "number") return o[k] as number;
+    }
+    return (Object.values(o) as unknown[]).reduce<number>((s: number, x: unknown) => s + numOf(x), 0);
+  }
+  return 0;
+}
+
+/**
+ * Индексация из Вебмастера. Основной источник — динамика индексирования (история по дням:
+ * пройдено роботом и попало в поиск); если она пуста, — число страниц в поиске из сводки.
+ * Ничего не выдумываем: Вебмастер не ответил → массив пустой, ошибки перечислены.
+ */
 export async function webmasterSummary(
   token: string,
   uid: number,
@@ -152,16 +170,25 @@ export async function webmasterSummary(
   const errors: string[] = [];
   const out: WebmasterSummary = { errors };
 
-  const stats = await wmCall(token, `/${uid}/hosts/${hostId}/stats/summary`);
-  if (stats.ok) {
-    const arr = (stats.data as { history?: { date: string; indexed?: number; crawled?: number }[] })?.history || [];
-    out.indexStats = arr.slice(-14).map((h) => ({
-      date: h.date?.slice(0, 10) || "",
-      indexed: h.indexed || 0,
-      crawled: h.crawled || 0,
-    }));
+  const dyn = await wmCall(token, `/${uid}/hosts/${hostId}/indexing/dynamics`);
+  if (dyn.ok) {
+    const history = (dyn.data as { history?: unknown[] } | null)?.history || [];
+    out.indexStats = history.slice(-14).map((h) => {
+      const o = (h || {}) as Record<string, unknown>;
+      return { date: String(o.date || "").slice(0, 10), indexed: numOf(o.indexed), crawled: numOf(o.crawled) };
+    });
   } else {
-    errors.push(`Индексация: ${stats.error}`);
+    errors.push(`Индексация: ${dyn.error}`);
+  }
+  if (!out.indexStats?.some((p) => p.indexed > 0)) {
+    const stats = await wmCall(token, `/${uid}/hosts/${hostId}/stats/summary`);
+    if (stats.ok) {
+      const o = (stats.data || {}) as Record<string, unknown>;
+      const indexed = numOf(o.indexed_pages) || numOf(o.searched_pages);
+      if (indexed > 0) out.indexStats = [{ date: new Date().toISOString().slice(0, 10), indexed, crawled: 0 }];
+    } else {
+      errors.push(`Сводка: ${stats.error}`);
+    }
   }
 
   return out;

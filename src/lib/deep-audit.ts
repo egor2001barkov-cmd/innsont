@@ -1,10 +1,12 @@
 import { analyze } from "./humanizer";
+import { parsePage } from "./internal-links";
 import { fetchChain } from "./public-tools";
 
 export type DeepPage = {
   url: string;
   status: number;
   ms: number;
+  /** слова основного текста — без шапки, подвала и меню */
   words: number;
   h1: number;
   h2: number;
@@ -17,6 +19,9 @@ export type DeepPage = {
   firstParagraphWords: number;
   titleLen: number;
   descLen: number;
+  title: string;
+  h1Text: string;
+  kind: "content" | "list" | "service";
 };
 
 export type DeepAction = {
@@ -50,6 +55,25 @@ export type DeepAudit = {
   cannibalization: { a: string; b: string; overlap: number }[];
   geo: { score: number; aiBots: { bot: string; allowed: boolean | null }[]; llmsStatus: number; llmsBytes: number; questionsPages: number; tablesPages: number; schema: string[] };
   indexing: { sitemapUrls: number; checked: number; noindex: number; canonicalMismatch: number; indexable: number; note: string };
+  /** Толщина и повторы текста: считается по текстовым страницам, без меню и подвала */
+  content: {
+    contentPages: number;
+    listPages: number;
+    servicePages: number;
+    thinPages: number;
+    thinShare: number;
+    thinList: { url: string; words: number }[];
+    /** повторяющиеся отрывки (по два соседних предложения) на разных страницах, без шаблонных */
+    repeatedPassages: number;
+    pagesWithRepeats: number;
+    repeatShare: number;
+    repeatExamples: { text: string; pages: number; urls: string[] }[];
+    templatePassages: number;
+    /** страницы-дубли: больше половины отрывков совпадает */
+    duplicatePairs: { a: string; b: string; similarity: number }[];
+    duplicateTitles: { title: string; pages: number; urls: string[] }[];
+    duplicateH1: number;
+  };
   businessCase: { available: boolean; needs: string[]; note: string };
   actions: DeepAction[];
 };
@@ -105,6 +129,113 @@ async function sitemapUrls(origin: string): Promise<string[]> {
 
 const tokens = (s: string) => new Set(s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter((w) => w.length > 3));
 
+const normText = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+
+/** Русская форма слова по числу: 1 страница, 2 страницы, 5 страниц. */
+function plural(n: number, one: string, few: string, many: string) {
+  const a = n % 10;
+  const b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
+}
+
+const nWord = (n: number, one: string, few: string, many: string) => `${n} ${plural(n, one, few, many)}`;
+const pagesGen = (n: number) => plural(n, "страницы", "страниц", "страниц");
+
+/**
+ * Толщина и повторы текста — только по текстовым страницам и основному тексту.
+ * Отрывок — два соседних предложения: по одному предложению совпадения случайны.
+ * Текст, который повторяется на половине страниц и больше, — шаблон (подпись, дисклеймер), а не дубль.
+ */
+export function analyzeContent(ok: DeepPage[], sentencesOf: Map<string, string[]>): DeepAudit["content"] {
+  const contentPages = ok.filter((p) => p.kind === "content");
+  const thinList = contentPages
+    .filter((p) => p.words < 300)
+    .map((p) => ({ url: p.url, words: p.words }))
+    .sort((a, b) => a.words - b.words);
+  const thinShare = contentPages.length ? thinList.length / contentPages.length : 0;
+
+  const pagesByPassage = new Map<string, Set<string>>();
+  const passagesOf = new Map<string, Set<string>>();
+  for (const p of contentPages) {
+    const sentences = (sentencesOf.get(p.url) || []).map(normText).filter(Boolean);
+    const own = new Set<string>();
+    for (let i = 0; i + 1 < sentences.length; i++) {
+      const key = `${sentences[i]} ${sentences[i + 1]}`.slice(0, 400);
+      if (key.length < 80) continue;
+      own.add(key);
+      if (!pagesByPassage.has(key)) pagesByPassage.set(key, new Set());
+      pagesByPassage.get(key)!.add(p.url);
+    }
+    passagesOf.set(p.url, own);
+  }
+  const isTemplate = (set: Set<string>) => set.size >= 5 && set.size >= contentPages.length * 0.5;
+  const repeated = new Set<string>();
+  const repeatsOnPage = new Map<string, number>();
+  let templatePassages = 0;
+  for (const [key, set] of pagesByPassage) {
+    if (isTemplate(set)) {
+      templatePassages++;
+      continue;
+    }
+    if (set.size < 2) continue;
+    repeated.add(key);
+    for (const u of set) repeatsOnPage.set(u, (repeatsOnPage.get(u) || 0) + 1);
+  }
+  // страница «с повторами», если на ней повторяются минимум три предложения подряд
+  const pagesWithRepeats = [...repeatsOnPage.values()].filter((n) => n >= 2).length;
+  const repeatShare = contentPages.length ? pagesWithRepeats / contentPages.length : 0;
+  const repeatExamples = [...repeated]
+    .map((key) => ({ text: key, pages: pagesByPassage.get(key)!.size, urls: [...pagesByPassage.get(key)!].slice(0, 2) }))
+    .sort((a, b) => b.pages - a.pages)
+    .slice(0, 5)
+    .map((e) => ({ text: e.text.slice(0, 160), pages: e.pages, urls: e.urls }));
+
+  // страницы-дубли: больше половины отрывков одной страницы лежит и на другой
+  const duplicatePairs: DeepAudit["content"]["duplicatePairs"] = [];
+  for (let i = 0; i < contentPages.length && duplicatePairs.length < 20; i++) {
+    for (let j = i + 1; j < contentPages.length && duplicatePairs.length < 20; j++) {
+      const a = passagesOf.get(contentPages[i].url) || new Set<string>();
+      const b = passagesOf.get(contentPages[j].url) || new Set<string>();
+      if (Math.min(a.size, b.size) < 5) continue;
+      const shared = [...a].filter((k) => b.has(k)).length;
+      const similarity = shared / Math.min(a.size, b.size);
+      if (similarity >= 0.5) duplicatePairs.push({ a: contentPages[i].url, b: contentPages[j].url, similarity: Math.round(similarity * 100) });
+    }
+  }
+  const byTitle = new Map<string, string[]>();
+  const byH1 = new Map<string, string[]>();
+  for (const p of ok) {
+    const t = normText(p.title);
+    const h = normText(p.h1Text);
+    if (t) byTitle.set(t, [...(byTitle.get(t) || []), p.url]);
+    if (h) byH1.set(h, [...(byH1.get(h) || []), p.url]);
+  }
+  const duplicateTitles = [...byTitle.entries()]
+    .filter(([, urls]) => urls.length > 1)
+    .map(([title, urls]) => ({ title, pages: urls.length, urls: urls.slice(0, 3) }))
+    .sort((a, b) => b.pages - a.pages)
+    .slice(0, 10);
+
+  return {
+    contentPages: contentPages.length,
+    listPages: ok.filter((p) => p.kind === "list").length,
+    servicePages: ok.filter((p) => p.kind === "service").length,
+    thinPages: thinList.length,
+    thinShare,
+    thinList: thinList.slice(0, 30),
+    repeatedPassages: repeated.size,
+    pagesWithRepeats,
+    repeatShare,
+    repeatExamples,
+    templatePassages,
+    duplicatePairs,
+    duplicateTitles,
+    duplicateH1: [...byH1.values()].filter((urls) => urls.length > 1).length,
+  };
+}
+
 /** Полный аудит: контент, humanizer, каннибализация, schema, AEO. Только измеренное. */
 export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPage?: (page: DeepPage, index: number, total: number) => void } = {}): Promise<DeepAudit> {
   const origin = new URL(rawSite.match(/^https?:\/\//i) ? rawSite : `https://${rawSite}`).origin;
@@ -115,22 +246,32 @@ export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPa
   const sample = [origin + "/", ...pool.filter((u) => u.replace(/\/$/, "") !== origin).slice(0, maxPages - 1)];
 
   const pages: DeepPage[] = [];
+  /** предложения основного текста по страницам — для поиска повторов */
+  const sentencesOf = new Map<string, string[]>();
+  const emptyPage = (url: string, status: number, ms: number): DeepPage => ({ url, status, ms, words: 0, h1: 0, h2: 0, questions: 0, tables: 0, noindex: false, canonical: "", schema: [], humanHits: 0, firstParagraphWords: 0, titleLen: 0, descLen: 0, title: "", h1Text: "", kind: "list" });
 
   async function probe(url: string): Promise<DeepPage> {
     const r = await get(url);
-    if (r.status !== 200) {
-      return { url, status: r.status, ms: r.ms, words: 0, h1: 0, h2: 0, questions: 0, tables: 0, noindex: false, canonical: "", schema: [], humanHits: 0, firstParagraphWords: 0, titleLen: 0, descLen: 0 };
-    }
-    const text = clean(r.body);
+    if (r.status !== 200) return emptyPage(url, r.status, r.ms);
+    // основной текст — без шапки, подвала и меню: иначе тонкая страница набирает слова из меню
+    const parsed = parsePage(r.body, url);
+    const text = parsed.body || clean(r.body);
     const h2 = heads(r.body, "h2");
     const paras = [...r.body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => clean(m[1])).filter((t) => t.length > 40);
-    const title = (r.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+    const title = parsed.title || (r.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
     const desc = (r.body.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)/i) || [])[1] || "";
+    sentencesOf.set(
+      url,
+      text
+        .split(/(?<=[.!?…])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 40)
+    );
     return {
       url,
       status: r.status,
       ms: r.ms,
-      words: text.split(/\s+/).filter(Boolean).length,
+      words: parsed.words || text.split(/\s+/).filter(Boolean).length,
       h1: heads(r.body, "h1").length,
       h2: h2.length,
       questions: h2.filter((h) => h.includes("?")).length,
@@ -142,6 +283,9 @@ export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPa
       firstParagraphWords: (paras[0] || "").split(/\s+/).filter(Boolean).length,
       titleLen: clean(title).length,
       descLen: clean(desc).length,
+      title: clean(title),
+      h1Text: parsed.h1,
+      kind: parsed.kind,
     };
   }
 
@@ -185,24 +329,34 @@ export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPa
     return { bot, allowed: !/Disallow:\s*\/\s*$/m.test(block) };
   });
   const humanHits = ok.reduce((s, p) => s + p.humanHits, 0);
-  const thin = ok.filter((p) => p.words < 300).length;
   const noH1 = ok.filter((p) => p.h1 !== 1).length;
   const noindex = ok.filter((p) => p.noindex).length;
   const canonMismatch = ok.filter((p) => p.canonical && p.canonical.replace(/\/$/, "") !== p.url.replace(/\/$/, "")).length;
 
+  // ── Толщина и повторы текста ──
+  const content = analyzeContent(ok, sentencesOf);
+  const { contentPages, thinPages: thin, thinList, pagesWithRepeats, repeatedPassages, duplicatePairs, duplicateTitles } = content;
+
   const actions: DeepAction[] = [];
-  if (avgWords > 0 && thin > 0) actions.push({ priority: "P1", title: `Тонкие страницы: ${thin}`, evidence: `${thin} из ${ok.length} проверенных страниц короче 300 слов`, action: "Дополнить фактами, цифрами и таблицей или склеить с релевантной страницей", verify: "Повторный аудит: thinPages = 0" });
-  if (noH1 > 0) actions.push({ priority: "P1", title: `H1 не один: ${noH1} страниц`, evidence: `У ${noH1} страниц H1 отсутствует или их несколько`, action: "Оставить один H1, остальные понизить до H2", verify: "Повторный аудит: withoutH1 = 0" });
-  if (noindex > 0) actions.push({ priority: "P0", title: `noindex на ${noindex} страницах`, evidence: `Мета robots закрывает ${noindex} из ${ok.length} страниц`, action: "Снять noindex, если страница должна ранжироваться", verify: "Проверка HTML и «Страницы в поиске»" });
-  if (canonMismatch > 0) actions.push({ priority: "P1", title: `Canonical не на себя: ${canonMismatch}`, evidence: `Canonical указывает на другой URL у ${canonMismatch} страниц`, action: "Проверить, какая версия главная, и выставить самоканоникл", verify: "Повторный аудит: canonicalMismatch = 0" });
-  if (humanHits > 0) actions.push({ priority: "P1", title: `ИИ-паттерны: ${humanHits}`, evidence: `Проверка текста нашла ${humanHits} шаблонов на ${ok.length} страницах`, action: "Прогнать проверку текста, убрать шаблоны и тире", verify: "Повторный аудит: humanHits = 0" });
-  if (missing.includes("FAQPage") && ok.some((p) => p.questions > 0)) actions.push({ priority: "P2", title: "FAQPage для страниц с вопросами", evidence: `Вопросы в H2 есть у ${ok.filter((p) => p.questions > 0).length} страниц, FAQPage нет`, action: "Добавить FAQPage JSON-LD с этими вопросами", verify: "Rich Results Test" });
+  const withQuestions = ok.filter((p) => p.questions > 0).length;
+  const noTitle = ok.filter((p) => p.titleLen === 0).length;
+  const noDesc = ok.filter((p) => p.descLen === 0).length;
+
+  if (thin > 0) actions.push({ priority: "P1", title: `Тонкие страницы: ${thin}`, evidence: `${thin} из ${contentPages} ${plural(contentPages, "текстовой страницы", "текстовых страниц", "текстовых страниц")} короче 300 слов (без учёта меню и подвала)`, action: "Дополнить фактами, цифрами и таблицей или склеить с релевантной страницей", verify: "Повторный аудит: thinPages = 0" });
+  if (pagesWithRepeats > 0) actions.push({ priority: "P1", title: `Повторы текста: ${nWord(pagesWithRepeats, "страница", "страницы", "страниц")}`, evidence: `${pagesWithRepeats} из ${contentPages} ${plural(contentPages, "текстовой страницы", "текстовых страниц", "текстовых страниц")} повторяют отрывки других страниц (${nWord(repeatedPassages, "отрывок", "отрывка", "отрывков")})`, action: "Оставить текст на одной странице, на остальных заменить или сослаться на неё", verify: "Повторный аудит: pagesWithRepeats = 0" });
+  if (duplicatePairs.length) actions.push({ priority: "P1", title: `Похожие страницы: ${nWord(duplicatePairs.length, "пара", "пары", "пар")}`, evidence: duplicatePairs.slice(0, 3).map((d) => `${d.a} ↔ ${d.b} (${d.similarity}%)`).join("; "), action: "Оставить одну страницу, на другой — 301 или уникальный текст", verify: "Повторный аудит: duplicatePairs пусто" });
+  if (duplicateTitles.length) actions.push({ priority: "P1", title: `Одинаковые title: ${duplicateTitles.length}`, evidence: duplicateTitles.slice(0, 3).map((d) => `«${d.title.slice(0, 60)}» × ${d.pages}`).join("; "), action: "У каждого адреса — свой title с ключом страницы", verify: "Повторный аудит: duplicateTitles пусто" });
+  if (noH1 > 0) actions.push({ priority: "P1", title: `H1 не один: ${nWord(noH1, "страница", "страницы", "страниц")}`, evidence: `У ${noH1} ${pagesGen(noH1)} H1 отсутствует или их несколько`, action: "Оставить один H1, остальные понизить до H2", verify: "Повторный аудит: withoutH1 = 0" });
+  if (noindex > 0) actions.push({ priority: "P0", title: `noindex на ${noindex} ${plural(noindex, "странице", "страницах", "страницах")}`, evidence: `Мета robots закрывает ${noindex} из ${ok.length} ${pagesGen(ok.length)}`, action: "Снять noindex, если страница должна ранжироваться", verify: "Проверка HTML и «Страницы в поиске»" });
+  if (canonMismatch > 0) actions.push({ priority: "P1", title: `Canonical не на себя: ${canonMismatch}`, evidence: `Canonical указывает на другой URL у ${canonMismatch} ${pagesGen(canonMismatch)}`, action: "Проверить, какая версия главная, и выставить самоканоникл", verify: "Повторный аудит: canonicalMismatch = 0" });
+  if (humanHits > 0) actions.push({ priority: "P1", title: `ИИ-паттерны: ${humanHits}`, evidence: `Проверка текста нашла ${humanHits} ${plural(humanHits, "шаблон", "шаблона", "шаблонов")} на ${ok.length} ${plural(ok.length, "странице", "страницах", "страницах")}`, action: "Прогнать проверку текста, убрать шаблоны и тире", verify: "Повторный аудит: humanHits = 0" });
+  if (missing.includes("FAQPage") && withQuestions > 0) actions.push({ priority: "P2", title: "FAQPage для страниц с вопросами", evidence: `Вопросы в H2 есть у ${withQuestions} ${pagesGen(withQuestions)}, FAQPage нет`, action: "Добавить FAQPage JSON-LD с этими вопросами", verify: "Rich Results Test" });
   if (llms.status !== 200) actions.push({ priority: "P2", title: "llms.txt отсутствует", evidence: `GET /llms.txt → ${llms.status}`, action: "Сгенерировать llms.txt по sitemap", verify: "GET /llms.txt → 200" });
   const slow = ok.filter((p) => p.ms > 800).length;
-  if (slow > 0) actions.push({ priority: "P1", title: `Медленные страницы: ${slow}`, evidence: `${slow} из ${ok.length} страниц отвечают дольше 800 мс (среднее ${Math.round(ok.reduce((s2, p) => s2 + p.ms, 0) / Math.max(ok.length, 1))} мс)`, action: "Включить кэш и проверить тяжёлые запросы к БД", verify: "Повторный аудит: slowPages = 0" });
-  if (ok.some((p) => p.titleLen === 0)) actions.push({ priority: "P1", title: `Без title: ${ok.filter((p) => p.titleLen === 0).length}`, evidence: `У ${ok.filter((p) => p.titleLen === 0).length} страниц нет title`, action: "Прописать уникальный title с ключом", verify: "Повторный аудит: missingTitle = 0" });
-  if (ok.some((p) => p.descLen === 0)) actions.push({ priority: "P2", title: `Без description: ${ok.filter((p) => p.descLen === 0).length}`, evidence: `У ${ok.filter((p) => p.descLen === 0).length} страниц нет description`, action: "Добавить описание 70–160 символов", verify: "Повторный аудит: missingDesc = 0" });
-  if (cannibalization.length) actions.push({ priority: "P0", title: `Каннибализация: ${cannibalization.length} пар`, evidence: cannibalization.slice(0, 3).map((c) => `${c.a} ↔ ${c.b} (${c.overlap}%)`).join("; "), action: "Оставить сильный URL, второй — 301, уникальное перенести", verify: "В Вебмастере по запросу один URL" });
+  if (slow > 0) actions.push({ priority: "P1", title: `Медленные страницы: ${slow}`, evidence: `${slow} из ${ok.length} ${pagesGen(ok.length)} медленнее 800 мс (среднее ${Math.round(ok.reduce((s2, p) => s2 + p.ms, 0) / Math.max(ok.length, 1))} мс)`, action: "Включить кэш и проверить тяжёлые запросы к БД", verify: "Повторный аудит: slowPages = 0" });
+  if (noTitle > 0) actions.push({ priority: "P1", title: `Без title: ${noTitle}`, evidence: `У ${noTitle} ${pagesGen(noTitle)} нет title`, action: "Прописать уникальный title с ключом", verify: "Повторный аудит: missingTitle = 0" });
+  if (noDesc > 0) actions.push({ priority: "P2", title: `Без description: ${noDesc}`, evidence: `У ${noDesc} ${pagesGen(noDesc)} нет description`, action: "Добавить описание 70–160 символов", verify: "Повторный аудит: missingDesc = 0" });
+  if (cannibalization.length) actions.push({ priority: "P0", title: `Каннибализация: ${nWord(cannibalization.length, "пара", "пары", "пар")}`, evidence: cannibalization.slice(0, 3).map((c) => `${c.a} ↔ ${c.b} (${c.overlap}%)`).join("; "), action: "Оставить сильный URL, второй — 301, уникальное перенести", verify: "В Вебмастере по запросу один URL" });
 
   const geoScore = Math.round((((aiBots.some((b) => b.allowed) ? 1 : 0) + (llms.status === 200 ? 1 : 0) + (found.length ? 1 : 0) + (ok.filter((p) => p.questions > 0).length / Math.max(ok.length, 1)) + (ok.filter((p) => p.tables > 0).length / Math.max(ok.length, 1))) / 5) * 100);
 
@@ -210,6 +364,7 @@ export async function deepAudit(rawSite: string, opts: { maxPages?: number; onPa
     pages,
     geo: { score: geoScore, aiBots, llmsStatus: llms.status, llmsBytes: llms.body.length, questionsPages: ok.filter((p) => p.questions > 0).length, tablesPages: ok.filter((p) => p.tables > 0).length, schema: found },
     indexing: { sitemapUrls: sitemap.length, checked: ok.length, noindex, canonicalMismatch: canonMismatch, indexable: ok.length - noindex, note: "Фактическая индексация и позиции проверяются в Вебмастере и GSC — без них не выдумываем" },
+    content,
     businessCase: { available: false, needs: ["Вебмастер/GSC: показы, клики, позиции", "Вордстат: частотность по кластерам", "Директ: CPC по кластеру", "Конверсия и средний чек"], note: "Кейс считается по данным кабинетов: без них любая сумма была бы выдуманной" },
     summary: { pages: ok.length, avgWords, thinPages: thin, withoutH1: noH1, noindexPages: noindex, canonicalMismatch: canonMismatch, humanHits, questionsPages: ok.filter((p) => p.questions > 0).length, tablesPages: ok.filter((p) => p.tables > 0).length, llms: { status: llms.status, bytes: llms.body.length }, slowPages: ok.filter((p) => p.ms > 800).length, avgMs: ok.length ? Math.round(ok.reduce((s2, p) => s2 + p.ms, 0) / ok.length) : 0, missingTitle: ok.filter((p) => p.titleLen === 0).length, missingDesc: ok.filter((p) => p.descLen === 0).length, pagesWithSchema: ok.filter((p) => p.schema.length > 0).length },
     schema: { found, missing },

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, trySpend } from "@/lib/store/accounts";
-import { auditSite } from "@/lib/site-audit";
+import { auditSite, applyContentToAudit } from "@/lib/site-audit";
 import { deepAudit } from "@/lib/deep-audit";
+import { indexShareFor } from "@/lib/index-share";
 import { loadIntegrations } from "@/lib/store/integrations";
 import { metrikaStats } from "@/lib/yandex-api";
 
@@ -11,12 +12,14 @@ export const maxDuration = 300;
 
 /**
  * Полный аудит сайта по методике seo-ru: двойной скор Google/Яндекс.
- * Если к проекту привязан счётчик Метрики — поведенческий блок считается по отказам.
+ * Оценка учитывает и состояние текста (тонкие страницы, повторы, дубли) по данным
+ * полного обхода. Если к проекту привязан Вебмастер — добавляется доля страниц в поиске;
+ * привязана Метрика — поведенческий блок считается по отказам.
  */
 export async function POST(req: Request) {
   const acc = currentAccount(req);
   if (!acc) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { site?: string; projectId?: string };
+  const body = (await req.json().catch(() => ({}))) as { site?: string; projectId?: string; maxPages?: number };
   const site = String(body.site || "").trim();
   if (!site) return badRequest("Нужен адрес сайта");
 
@@ -36,7 +39,11 @@ export async function POST(req: Request) {
   if ("error" in audit) return badRequest(audit.error);
 
   // Полный аудит: контент, humanizer, каннибализация, schema, AEO — только по живым страницам.
-  const deep = await deepAudit(site, { maxPages: Number((body as { maxPages?: number }).maxPages) || 60 });
+  const deep = await deepAudit(site, { maxPages: Number(body.maxPages) || 60 });
 
-  return NextResponse.json({ audit, deep, profile: publicProfile(spend.acc) });
+  // Толщина и повторы текста — в оценку; доля в поиске — только по данным Вебмастера.
+  const index = await indexShareFor(acc.id, body.projectId, deep.indexing.sitemapUrls);
+  const final = applyContentToAudit(audit, deep, index);
+
+  return NextResponse.json({ audit: final, deep, profile: publicProfile(spend.acc) });
 }

@@ -17,6 +17,22 @@ type Finding = {
 };
 
 type DeepPage = { url: string; status: number; ms: number; words: number; h1: number; h2: number; humanHits: number; noindex: boolean; canonical: string; schema: string[] };
+type DeepContent = {
+  contentPages: number;
+  listPages: number;
+  servicePages: number;
+  thinPages: number;
+  thinShare: number;
+  thinList: { url: string; words: number }[];
+  repeatedPassages: number;
+  pagesWithRepeats: number;
+  repeatShare: number;
+  repeatExamples: { text: string; pages: number; urls: string[] }[];
+  templatePassages: number;
+  duplicatePairs: { a: string; b: string; similarity: number }[];
+  duplicateTitles: { title: string; pages: number; urls: string[] }[];
+  duplicateH1: number;
+};
 type Deep = {
   pages: DeepPage[];
   summary: { pages: number; avgWords: number; thinPages: number; withoutH1: number; noindexPages: number; humanHits: number; questionsPages: number; tablesPages: number; llms: { status: number; bytes: number } };
@@ -25,6 +41,7 @@ type Deep = {
   actions: { priority: string; title: string; evidence: string; action: string; verify: string }[];
   geo: { score: number; aiBots: { bot: string; allowed: boolean | null }[]; llmsStatus: number; llmsBytes: number; questionsPages: number; tablesPages: number; schema: string[] };
   indexing: { sitemapUrls: number; checked: number; noindex: number; canonicalMismatch: number; indexable: number; note: string };
+  content?: DeepContent;
   businessCase: { available: boolean; needs: string[]; note: string };
 };
 
@@ -37,6 +54,8 @@ type Audit = {
   coverage: { blocksTotal: number; blocksMeasured: number; weightMeasured: number; weightTotal: number };
   findings: Finding[];
   deep?: Deep;
+  content?: { health: number | null; pages: number; thinShare: number; repeatShare: number; duplicateShare: number };
+  indexShare?: { indexed: number; sitemapUrls: number; share: number; date: string } | null;
   facts: {
     robots: { found: boolean; cleanParam: boolean; sitemapDirective: boolean; aiBotsBanned: string[] };
     sitemap: { found: boolean; urls: number; lastmodNewest: string };
@@ -402,6 +421,64 @@ export default function AuditPage() {
                   llms.txt {audit.deep.summary.llms.status} ({audit.deep.summary.llms.bytes} б)
                 </p>
               </div>
+
+              {audit.deep.content && (
+                <div data-testid="content-module">
+                  <p className="text-[12px] font-semibold">Толщина и повторы текста</p>
+                  <p className="text-[12px] text-[#6b7280]">
+                    Текстовых страниц {audit.deep.content.contentPages} (разделов и подборок {audit.deep.content.listPages}, служебных {audit.deep.content.servicePages}) ·
+                    тонких, короче 300 слов: {audit.deep.content.thinPages} ({Math.round(audit.deep.content.thinShare * 100)}%) ·
+                    с повторами чужого текста: {audit.deep.content.pagesWithRepeats} ({Math.round(audit.deep.content.repeatShare * 100)}%) ·
+                    похожих пар: {audit.deep.content.duplicatePairs.length} · одинаковых title: {audit.deep.content.duplicateTitles.length}
+                    {audit.content?.health !== null && audit.content?.health !== undefined && ` · состояние текста: ${audit.content.health}/100`}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#9ca3af]">
+                    Слова считаются без шапки, подвала и меню. Текст, который повторяется на половине страниц и больше, считается шаблоном и в повторы не идёт
+                    {audit.deep.content.templatePassages > 0 ? ` (шаблонных отрывков: ${audit.deep.content.templatePassages})` : ""}.
+                  </p>
+                  {audit.deep.content.thinList.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-[12px] font-semibold text-[#b45309]">Тонкие страницы</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {audit.deep.content.thinList.slice(0, 10).map((t) => (
+                          <li key={t.url} className="text-[12px] text-[#374151]">
+                            <a href={t.url} target="_blank" rel="noreferrer" className="hover:underline">{t.url.replace(audit.site, "") || "/"}</a> — {t.words} слов
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {audit.deep.content.repeatExamples.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-[12px] font-semibold text-[#b45309]">Повторы</p>
+                      <ul className="mt-1 space-y-1">
+                        {audit.deep.content.repeatExamples.map((r, i) => (
+                          <li key={i} className="text-[12px] text-[#374151]">
+                            «{r.text}» — на {r.pages} стр.: {r.urls.map((u) => u.replace(audit.site, "") || "/").join(", ")}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {(audit.deep.content.duplicatePairs.length > 0 || audit.deep.content.duplicateTitles.length > 0) && (
+                    <div className="mt-2">
+                      <p className="text-[12px] font-semibold text-[#b45309]">Дубли</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {audit.deep.content.duplicatePairs.slice(0, 8).map((d, i) => (
+                          <li key={i} className="text-[12px] text-[#374151]">
+                            {d.a.replace(audit.site, "") || "/"} ↔ {d.b.replace(audit.site, "") || "/"} — {d.similarity}%
+                          </li>
+                        ))}
+                        {audit.deep.content.duplicateTitles.slice(0, 5).map((d, i) => (
+                          <li key={`t${i}`} className="text-[12px] text-[#374151]">
+                            title «{d.title.slice(0, 70)}» — на {d.pages} страницах
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-[12px]">
                   <thead><tr className="text-left text-[#9ca3af]"><th>URL</th><th>Код</th><th>Слов</th><th>H1</th><th>noindex</th><th>Schema</th><th>Проверка</th></tr></thead>
@@ -443,6 +520,16 @@ export default function AuditPage() {
                   <p className="text-[12px] font-semibold">Индексация</p>
                   <p className="text-[12px] text-[#6b7280]">sitemap {audit.deep.indexing.sitemapUrls} · проверено {audit.deep.indexing.checked} · noindex {audit.deep.indexing.noindex} · canonical {audit.deep.indexing.canonicalMismatch}</p>
                   <p className="text-[11px] text-[#9ca3af]">{audit.deep.indexing.note}</p>
+                  {audit.indexShare ? (
+                    <p className="mt-1 text-[12px] font-semibold text-[#374151]" data-testid="index-share">
+                      В поиске Яндекса: {audit.indexShare.indexed} из {audit.indexShare.sitemapUrls} адресов карты сайта ({audit.indexShare.share}%)
+                      {audit.indexShare.date ? `, Вебмастер за ${audit.indexShare.date}` : ""}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-[#9ca3af]">
+                      Доля страниц в поиске не считается: подключите Вебмастер в разделе «Интеграции» и привяжите сайт к проекту.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-[12px] font-semibold">Бизнес-кейс</p>

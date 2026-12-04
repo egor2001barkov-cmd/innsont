@@ -38,6 +38,10 @@ export type SiteAudit = {
   coverage: { blocksTotal: number; blocksMeasured: number; weightMeasured: number; weightTotal: number };
   blocks: BlockScore[];
   findings: SiteFinding[];
+  /** толщина и повторы текста по данным полного обхода; null — обход не дал текстовых страниц */
+  content: { health: number | null; pages: number; thinShare: number; repeatShare: number; duplicateShare: number };
+  /** доля страниц в поиске Яндекса по данным Вебмастера; null — Вебмастер не подключён или не ответил */
+  indexShare: { indexed: number; sitemapUrls: number; share: number; date: string } | null;
   facts: {
     robots: { found: boolean; yandexBlock: boolean; cleanParam: boolean; sitemapDirective: boolean; disallowAll: boolean; aiBotsBanned: string[] };
     sitemap: { found: boolean; urls: number; lastmodNewest: string; lastmodSame: boolean };
@@ -432,8 +436,136 @@ export async function auditSite(
       geo,
     },
     note: "Аудит по методике seo-ru: только измеренные факты. Блоки без данных не входят в оценку и помечены «нет данных» — оценка показывает покрытие, а не догадку.",
+    content: { health: null, pages: 0, thinShare: 0, repeatShare: 0, duplicateShare: 0 },
+    indexShare: null,
   };
 }
+
+export type IndexShare = { indexed: number; sitemapUrls: number; date: string } | null;
+
+function summarize(blocks: BlockScore[]) {
+  const weighted = (list: BlockScore[]) => {
+    const measured = list.filter((b) => b.score !== null);
+    if (!measured.length) return null;
+    const weight = measured.reduce((sum, b) => sum + b.weight, 0);
+    return Math.round(measured.reduce((sum, b) => sum + (b.score as number) * b.weight, 0) / weight);
+  };
+  return {
+    googleScore: weighted(blocks.filter((b) => b.engine === "google")),
+    yandexScore: weighted(blocks.filter((b) => b.engine === "yandex")),
+    coverage: {
+      blocksTotal: blocks.length,
+      blocksMeasured: blocks.filter((b) => b.measured).length,
+      weightMeasured: blocks.filter((b) => b.measured).reduce((sum, b) => sum + b.weight, 0),
+      weightTotal: blocks.reduce((sum, b) => sum + b.weight, 0),
+    },
+  };
+}
+
+/**
+ * Данные полного обхода — в оценку аудита (M9): блоки «Контент» наполовину состоят из
+ * проверки главной и наполовину из состояния текстовых страниц (тонкие, повторы, дубли).
+ * Доля страниц в поиске — блок для Яндекса, измеряется только по данным Вебмастера.
+ */
+export function applyContentToAudit(
+  audit: SiteAudit,
+  deep: { content: DeepAuditContent; indexing: { sitemapUrls: number } },
+  index: IndexShare = null
+): SiteAudit {
+  const c = deep.content;
+  const measured = c.contentPages > 0;
+  const duplicateShare = measured ? new Set(c.duplicatePairs.flatMap((d) => [d.a, d.b])).size / c.contentPages : 0;
+  const health = measured ? Math.max(0, Math.round(100 - c.thinShare * 50 - c.repeatShare * 30 - duplicateShare * 20)) : null;
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+  let blocks: BlockScore[] = audit.blocks.map((b) =>
+    b.block.startsWith("Контент")
+      ? health === null
+        ? { ...b, comment: `${b.comment}; толщина и повторы не измерены` }
+        : {
+            ...b,
+            score: b.score === null ? health : Math.round(b.score * 0.5 + health * 0.5),
+            measured: true,
+            comment: `${b.comment}; по ${nWord(c.contentPages, "текстовой странице", "текстовым страницам", "текстовым страницам")}: тонких ${pct(c.thinShare)}, с повторами ${pct(c.repeatShare)}`,
+          }
+      : b
+  );
+
+  let indexShare: SiteAudit["indexShare"] = null;
+  if (index && index.sitemapUrls > 0 && index.indexed > 0) {
+    const share = Math.min(100, Math.round((index.indexed / index.sitemapUrls) * 100));
+    indexShare = { indexed: index.indexed, sitemapUrls: index.sitemapUrls, share, date: index.date };
+    blocks = [
+      ...blocks.filter((b) => b.block !== INDEX_BLOCK),
+      {
+        engine: "yandex",
+        block: INDEX_BLOCK,
+        weight: 10,
+        score: share >= 90 ? 100 : share >= 70 ? 80 : share >= 50 ? 55 : 30,
+        measured: true,
+        comment: `в поиске ${index.indexed} из ${index.sitemapUrls} адресов карты сайта (${share}%), Вебмастер за ${index.date}`,
+      },
+    ];
+  } else {
+    blocks = [
+      ...blocks.filter((b) => b.block !== INDEX_BLOCK),
+      { engine: "yandex", block: INDEX_BLOCK, weight: 10, score: null, measured: false, comment: "нет данных · подключите Вебмастер в кабинете: доля страниц в поиске видна только там" },
+    ];
+  }
+
+  const findings = audit.findings.filter((f) => !f.id.startsWith("content-"));
+  const first = (urls: string[]) => urls.slice(0, 3).map((u) => u.replace(/^https?:\/\/[^/]+/, "") || "/").join(", ");
+  const textPagesGen = plural(c.contentPages, "текстовой страницы", "текстовых страниц", "текстовых страниц");
+  if (c.thinPages > 0) {
+    findings.push(mk("content-thin", c.thinShare >= 0.3 ? "high" : "medium", "Контент", `Тонкие страницы: ${c.thinPages}`, `${c.thinPages} из ${c.contentPages} ${textPagesGen} короче 300 слов без учёта меню и подвала: ${first(c.thinList.map((t) => t.url))}.`, "Дополнить страницы фактами и таблицей либо склеить с близкой по теме страницей.", "Повторный аудит: тонких страниц меньше"));
+  }
+  if (c.pagesWithRepeats > 0) {
+    findings.push(mk("content-repeats", "medium", "Контент", `Повторы текста: ${nWord(c.pagesWithRepeats, "страница", "страницы", "страниц")}`, `${c.pagesWithRepeats} из ${c.contentPages} ${textPagesGen} дословно повторяют отрывки других страниц (${nWord(c.repeatedPassages, "отрывок", "отрывка", "отрывков")}).`, "Оставить текст на одной странице, на остальных — сослаться на неё или написать своё.", "Повторный аудит: страниц с повторами меньше"));
+  }
+  if (c.duplicatePairs.length) {
+    findings.push(mk("content-duplicates", "high", "Контент", `Похожие страницы: ${nWord(c.duplicatePairs.length, "пара", "пары", "пар")}`, c.duplicatePairs.slice(0, 3).map((d) => `${d.a} ↔ ${d.b} (${d.similarity}%)`).join("; "), "Оставить одну страницу, на другой поставить 301 или написать уникальный текст.", "Повторный аудит: пар похожих страниц нет"));
+  }
+  if (c.duplicateTitles.length) {
+    findings.push(mk("content-titles", "medium", "Контент", `Одинаковые title: ${c.duplicateTitles.length}`, c.duplicateTitles.slice(0, 3).map((d) => `«${d.title.slice(0, 60)}» — ${nWord(d.pages, "страница", "страницы", "страниц")}`).join("; "), "У каждого адреса свой title с ключом страницы.", "Повторный аудит: одинаковых title нет"));
+  }
+  const sevRank: Record<AuditSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  findings.sort((a, b) => sevRank[a.severity] - sevRank[b.severity]);
+
+  return {
+    ...audit,
+    ...summarize(blocks),
+    blocks,
+    findings,
+    content: { health, pages: c.contentPages, thinShare: c.thinShare, repeatShare: c.repeatShare, duplicateShare },
+    indexShare,
+  };
+}
+
+const INDEX_BLOCK = "Доля страниц в поиске (Вебмастер)";
+
+/** Русская форма слова по числу: 1 страница, 2 страницы, 5 страниц. */
+function plural(n: number, one: string, few: string, many: string) {
+  const a = n % 10;
+  const b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
+}
+
+const nWord = (n: number, one: string, few: string, many: string) => `${n} ${plural(n, one, few, many)}`;
+
+/** Часть результата полного обхода, которая нужна аудиту */
+export type DeepAuditContent = {
+  contentPages: number;
+  thinPages: number;
+  thinShare: number;
+  thinList: { url: string; words: number }[];
+  repeatedPassages: number;
+  pagesWithRepeats: number;
+  repeatShare: number;
+  duplicatePairs: { a: string; b: string; similarity: number }[];
+  duplicateTitles: { title: string; pages: number; urls: string[] }[];
+};
 
 function mk(
   id: string,
