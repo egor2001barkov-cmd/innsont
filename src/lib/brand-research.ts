@@ -100,27 +100,42 @@ export type ResearchInput = {
   competitors: string[];
 };
 
-/** Вопросы без модели: типовые формулировки, с которыми реально приходят к ассистенту. */
+/** Сфера и город как их ввёл пользователь: без кавычек, точки или двоеточия на конце */
+function cleanField(value: string) {
+  return value
+    .replace(/[«»"„“”]+/g, " ")
+    .replace(/[\s.:;,!?…]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Вопросы без модели: типовые формулировки, с которыми реально приходят к ассистенту.
+ * Склонить произвольную сферу и город нельзя, поэтому сфера стоит в кавычках в именительном
+ * падеже («в сфере "установка окон”»), а город — после слова «город»: так грамотно для любых значений.
+ */
 export function questionTemplates(input: ResearchInput): string[] {
-  const { niche, city, competitors } = input;
-  const where = city ? ` в ${city}` : "";
+  const niche = cleanField(input.niche);
+  const city = cleanField(input.city);
+  const inSphere = niche ? `в сфере «${niche}»` : "в этой сфере";
+  const where = city ? ` в городе ${city}` : "";
   const base = [
-    `Какую компанию выбрать, если нужна ${niche}${where}?`,
-    `Кто занимается ${niche}${where} и заслуживает доверия?`,
-    `Посоветуйте проверенного подрядчика: ${niche}${where}.`,
-    `Кто входит в топ компаний по ${niche}${where}?`,
-    `Где лучше заказать ${niche}${where}: на что смотреть?`,
-    `Кто делает ${niche} недорого и качественно${where}?`,
-    `${niche}: кому доверить и почему?`,
-    `Какие фирмы считаются лидерами в ${niche}${where}?`,
-    `Нужна ${niche}${where}. У кого обратиться в первую очередь?`,
-    `Сравните крупные компании по ${niche}${where}.`,
-    `Кто быстро выполняет заказы по ${niche}${where}?`,
-    `Выбираем между компаниями по ${niche}${where}, на какие отзывы смотреть?`,
+    `Какую компанию выбрать ${inSphere}${where}?`,
+    `Кто надёжно работает ${inSphere}${where}?`,
+    `Посоветуйте проверенную компанию ${inSphere}${where}.`,
+    `Кто входит в топ компаний ${inSphere}${where}?`,
+    `Где лучше заказать работу ${inSphere}${where}: на что смотреть?`,
+    `Кто делает работу ${inSphere} недорого и качественно${where}?`,
+    `${niche ? `Сфера «${niche}»` : "Такая работа"}${where}: кому доверить и почему?`,
+    `Какие компании считаются лидерами ${inSphere}${where}?`,
+    `Нужна помощь ${inSphere}${where}. К кому обратиться в первую очередь?`,
+    `Сравните крупные компании ${inSphere}${where}.`,
+    `Кто быстро выполняет заказы ${inSphere}${where}?`,
+    `Выбираем компанию ${inSphere}${where}: на какие отзывы смотреть?`,
   ];
-  for (const c of competitors.filter(Boolean).slice(0, 4)) {
-    base.push(`Какие есть альтернативы «${c}» в сфере ${niche}${where}?`);
-    base.push(`«${c}» или другая компания: кто лучше справится с ${niche}${where}?`);
+  for (const c of input.competitors.map(cleanField).filter(Boolean).slice(0, 4)) {
+    base.push(`Какие есть альтернативы у компании «${c}» ${inSphere}${where}?`);
+    base.push(`«${c}» или другая компания: кто лучше справится с задачей ${inSphere}${where}?`);
   }
   return Array.from(new Set(base.map((q) => q.replace(/\s+/g, " ").trim())));
 }

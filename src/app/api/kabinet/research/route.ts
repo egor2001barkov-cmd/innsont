@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { badRequest, currentAccount, unauthorized } from "@/lib/api";
-import { questionTemplates } from "@/lib/brand-research";
+import { autoModels, questionTemplates, type ModelId } from "@/lib/brand-research";
 import { createResearch, getResearch, listResearch, publicResearch, setQuestions } from "@/lib/store/research";
 
 export const runtime = "nodejs";
 
 /**
- * GET  /api/kabinet/research — список исследований аккаунта.
+ * GET  /api/kabinet/research — список исследований аккаунта и модели, к которым у сервера
+ *      есть ключи (autoModels): по ним интерфейс показывает кнопки автоматического замера.
  * POST /api/kabinet/research — новое исследование: бренд, сфера, город, конкуренты.
  *   Вопросы можно передать списком; без них подставляются типовые по сфере.
  */
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
     answers: r.answers.length,
     updatedAt: r.updatedAt,
   }));
-  return NextResponse.json({ items });
+  return NextResponse.json({ items, autoModels: autoModels() });
 }
 
 export async function POST(req: Request) {
@@ -61,5 +62,5 @@ export async function POST(req: Request) {
   }
   const item = getResearch(acc.id, created.id);
   if (!item) return NextResponse.json({ error: "Не удалось сохранить исследование" }, { status: 500 });
-  return NextResponse.json({ item: publicResearch(item), questionsSource });
+  return NextResponse.json({ item: publicResearch(item), questionsSource, autoModels: autoModels() as ModelId[] });
 }

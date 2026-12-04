@@ -31,8 +31,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = (await req.json().catch(() => ({}))) as { model?: unknown };
   const model = String(body.model || "") as ModelId;
   if (!autoModels().includes(model)) {
+    const manualName: Partial<Record<ModelId, string>> = { gigachat: "GigaChat", chatgpt: "ChatGPT", alisa: "Алиса" };
+    const autoName: Partial<Record<ModelId, string>> = { deepseek: "DeepSeek", yandex: "YandexGPT" };
     return NextResponse.json(
-      { error: "Эта модель недоступна для автоматического замера. Ответ GigaChat, ChatGPT или Алисы можно вставить вручную." },
+      {
+        error: manualName[model]
+          ? `Ответ ${manualName[model]} вставляется вручную: сервер опрашивает только модели, к которым у него есть ключ.`
+          : autoName[model]
+            ? `Автоматический замер через ${autoName[model]} не подключён на сервере. Ответ можно вставить вручную или попросить поддержку подключить модель.`
+            : "Эта модель недоступна для автоматического замера.",
+      },
       { status: 400 },
     );
   }

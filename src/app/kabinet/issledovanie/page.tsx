@@ -39,6 +39,8 @@ type Payload = {
   questionsSource?: string;
   provider?: string;
   profile?: Partial<Session>;
+  /** модели, к которым у сервера есть ключ: по ним интерфейс показывает кнопки автоматического замера */
+  autoModels?: ModelId[];
 };
 
 const modelName = (id: ModelId) => RESEARCH_MODELS.find((m) => m.id === id)?.name || id;
@@ -75,11 +77,16 @@ export default function ResearchPage() {
   const [cell, setCell] = useState<{ questionId: string; model: ModelId } | null>(null);
   const [pasted, setPasted] = useState("");
   const [draft, setDraft] = useState(EMPTY_FORM);
+  /** null — ещё не узнали у сервера, какие модели он опрашивает сам */
+  const [serverModels, setServerModels] = useState<ModelId[] | null>(null);
 
   function loadList() {
     void fetch("/api/kabinet/research", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d: { items?: Summary[] }) => setList(d.items || []))
+      .then((d: { items?: Summary[]; autoModels?: ModelId[] }) => {
+        setList(d.items || []);
+        if (Array.isArray(d.autoModels)) setServerModels(d.autoModels);
+      })
       .catch(() => setList([]));
   }
 
@@ -110,6 +117,7 @@ export default function ResearchPage() {
     });
     setBusy("");
     if (res.error || !res.item) return setErr(res.error || "Не удалось создать исследование");
+    if (res.autoModels) setServerModels(res.autoModels);
     setItem(res.item);
     setQuestionsText(res.item.questions.map((q) => q.text).join("\n"));
     setNote(
@@ -210,7 +218,9 @@ export default function ResearchPage() {
   }
 
   if (!ready) return null;
-  const autoModels = item?.summary.models.filter((m) => RESEARCH_MODELS.find((x) => x.id === m && !x.manual)) || [];
+  // кнопки автоматического замера — по моделям сервера, а не по моделям, у которых уже есть ответы:
+  // иначе у нового исследования кнопок не было вовсе
+  const autoModels = serverModels || [];
   const usage = usageOfSession(session);
   const left = usage.prompts.limit - usage.prompts.used;
 
@@ -374,8 +384,8 @@ export default function ResearchPage() {
               </button>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#f3f4f6] pt-4">
-              {autoModels.length === 0 && (
-                <span className="text-[13px] text-[#6b7280]">Автоматический замер недоступен: на сервере нет ключей моделей.</span>
+              {serverModels !== null && autoModels.length === 0 && (
+                <span className="text-[13px] text-[#6b7280]">Автоматический замер недоступен: на сервере нет ключей моделей. Ответы можно вставить вручную.</span>
               )}
               {autoModels.map((m) => (
                 <button key={m} className="ws-btn ws-btn-primary" type="button" onClick={() => void run(m)} disabled={Boolean(busy)}>
