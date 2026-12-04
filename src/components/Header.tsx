@@ -15,6 +15,7 @@ function Item({
   desc,
   icon,
   highlight,
+  soon,
   onClick,
 }: {
   href: string;
@@ -22,26 +23,34 @@ function Item({
   desc: string;
   icon: string;
   highlight?: boolean;
+  soon?: boolean;
   onClick?: () => void;
 }) {
   return (
     <Link
       href={href}
       onClick={onClick}
-      className={`group flex gap-3 rounded-2xl p-3 transition duration-200 ${
-        highlight ? "bg-orange-soft" : "hover:bg-bg-deep"
-      }`}
+      className={`group flex gap-3 rounded-[var(--radius-md)] p-3 transition-colors ${highlight ? "bg-orange-soft" : "hover:bg-bg-deep"}`}
     >
-      <span className="mt-0.5 text-[#c96a38] transition duration-200 group-hover:text-orange">
+      <span className="mt-0.5 text-orange-ink transition-colors group-hover:text-orange">
         <Icon name={icon} className="h-[18px] w-[18px]" />
       </span>
       <span>
-        <span className="block text-[15px] font-semibold text-ink">{title}</span>
+        <span className="block text-[15px] font-semibold leading-snug text-ink">
+          {title}
+          {soon && <span className="ml-2 align-middle font-mono text-[10px] font-medium uppercase tracking-wide text-muted-2">скоро</span>}
+        </span>
         <span className="mt-0.5 block text-[13px] leading-snug text-muted">{desc}</span>
       </span>
     </Link>
   );
 }
+
+/** Пункт меню с пометкой «в разработке»: ведёт на страницу, где честно сказано о статусе. */
+type MenuEntry = { href: string; title: string; desc: string; icon: string; highlight?: boolean; soon?: boolean };
+
+/** Что показываем в выпадающем меню вместо выдуманных экранов: только реальные разделы кабинета. */
+const REAL_MODULES = ["Исследователь брендов", "Центр действий", "Автор статей", "Аудит сайта"];
 
 function Promo({
   badge,
@@ -56,44 +65,38 @@ function Promo({
   href: string;
   kind: "hub" | "study";
 }) {
+  const modules = PLATFORM.flatMap((g) => g.items).filter((i) => REAL_MODULES.includes(i.title));
   return (
-    <Link href={href} className="block rounded-[20px] bg-bg-deep p-4">
-      <div className="overflow-hidden rounded-2xl bg-[#111] text-white">
+    <Link href={href} className="block rounded-[var(--radius-lg)] bg-bg-deep p-4 transition-colors hover:bg-orange-soft">
+      <div className="overflow-hidden rounded-[var(--radius-md)] bg-contrast text-contrast-ink">
         {kind === "hub" ? (
-          <div className="relative aspect-[16/9] p-5">
-            <div className="text-[11px] uppercase tracking-[0.16em] text-white/60">
-              Хаб проектов
-            </div>
-            <div className="mt-2 text-xl font-semibold">Кабинет проектов</div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-[11px]">
-              {["Видимость 71.9%", "Цитаты 64.2%", "GigaChat 44.1%", "Яндекс 38.5%"].map(
-                (x) => (
-                  <div key={x} className="rounded-lg bg-white/8 px-2 py-2">
-                    {x}
-                  </div>
-                )
-              )}
-            </div>
+          <div className="p-5">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-contrast-ink/55">Кабинет INSONT</div>
+            <ul className="mt-3 space-y-1.5 text-[13px]">
+              {modules.map((m) => (
+                <li key={m.href} className="flex items-center gap-2">
+                  <span className="text-orange">✓</span>
+                  {m.title}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 text-[12px] text-contrast-ink/55">Одна очередь работ: измерить, понять, сделать</div>
           </div>
         ) : (
-          <div className="relative aspect-[16/9] p-5">
-            <div className="text-[11px] uppercase tracking-[0.16em] text-orange">
-              Доля цитат
-            </div>
-            <div className="mt-3 text-lg font-semibold leading-snug">
-              Что отделяет победителей ИИ-видимости?
-            </div>
-            <div className="mt-4 text-[12px] text-white/60">
-              4 670 брендов · 4 месяца
-            </div>
+          <div className="p-5">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-orange">{badge}</div>
+            <div className="mt-2 text-[18px] font-semibold leading-snug">{title}</div>
           </div>
         )}
       </div>
-      <div className="mt-4 text-[11px] font-bold uppercase tracking-[0.14em] text-orange">
-        {badge}
-      </div>
-      <div className="mt-2 text-[17px] font-semibold leading-snug">{title}</div>
-      <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{desc}</p>
+      {kind === "hub" && (
+        <>
+          <div className="mt-4 font-mono text-[11px] uppercase tracking-[0.14em] text-orange-ink">{badge}</div>
+          <div className="mt-2 text-[17px] font-semibold leading-snug">{title}</div>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{desc}</p>
+        </>
+      )}
+      {kind === "study" && <p className="mt-3 text-[13.5px] leading-relaxed text-muted">{desc}</p>}
     </Link>
   );
 }
@@ -101,19 +104,14 @@ function Promo({
 export function Header() {
   const pathname = usePathname();
   const [open, setOpen] = useState<null | "platform" | "solutions" | "resources">(
-    null
+    null,
   );
   const [mobile, setMobile] = useState(false);
   const [acc, setAcc] = useState<string | null>("Платформа");
-  const [scrolled, setScrolled] = useState(false);
   const [authed, setAuthed] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll);
     setAuthed(!!loadSession());
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
@@ -131,121 +129,91 @@ export function Header() {
   if (pathname.startsWith("/kabinet")) return null;
 
   const mobileSections = SITE_SECTIONS.filter(
-    (s) => s.title !== "Главное" && s.items.length > 0
+    (s) => s.title !== "Главное" && s.items.length > 0,
+  );
+
+  const navBtn = (name: "platform" | "solutions" | "resources", label: string) => (
+    <button
+      type="button"
+      className={`flex items-center gap-1 rounded-full px-3 py-2 text-[14.5px] font-medium transition-colors ${
+        open === name ? "bg-paper text-ink shadow-[var(--shadow-sm)]" : "text-ink-soft hover:bg-paper/70 hover:text-ink"
+      }`}
+      onMouseEnter={() => setOpen(name)}
+      onFocus={() => setOpen(name)}
+      aria-expanded={open === name}
+    >
+      {label}
+      <Icon name="chevron" className={`h-4 w-4 transition-transform ${open === name ? "rotate-180" : ""}`} />
+    </button>
+  );
+
+  const plainLink = (href: string, label: string) => (
+    <Link
+      href={href}
+      className="rounded-full px-3 py-2 text-[14.5px] font-medium text-ink-soft transition-colors hover:bg-paper/70 hover:text-ink"
+      onMouseEnter={() => setOpen(null)}
+    >
+      {label}
+    </Link>
   );
 
   return (
-    <header
-      className={`site-header sticky top-0 z-50 border-b text-ink ${
-        scrolled ? "border-line bg-bg/90 backdrop-blur-xl" : "border-transparent bg-bg"
-      }`}
-      onMouseLeave={() => setOpen(null)}
-    >
-      <div className="mx-auto flex h-[88px] max-w-[1200px] items-center justify-between px-5">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 text-ink">
+    <header className="site-header sticky top-0 z-50 border-b border-line/70 bg-bg/80 text-ink backdrop-blur-xl" onMouseLeave={() => setOpen(null)}>
+      <div className="mx-auto flex h-[72px] max-w-[1200px] items-center justify-between gap-4 px-5">
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2.5 text-ink" aria-label="INSONT — на главную">
             <LogoMark className="h-8 w-8" />
             <Wordmark className="text-[15px] text-ink sm:text-[16px]" />
           </Link>
-          <nav className="hidden items-center gap-1 lg:flex">
-            <button
-              className={`flex items-center gap-1 rounded-full px-3 py-2 text-[15px] font-medium ${
-                open === "platform" ? "text-orange" : "text-ink/80"
-              }`}
-              onMouseEnter={() => setOpen("platform")}
-            >
-              Платформа
-              <Icon name="chevron" className="h-4 w-4" />
-            </button>
-            <button
-              className={`flex items-center gap-1 rounded-full px-3 py-2 text-[15px] font-medium ${
-                open === "solutions" ? "text-orange" : "text-ink/80"
-              }`}
-              onMouseEnter={() => setOpen("solutions")}
-            >
-              Решения
-              <Icon name="chevron" className="h-4 w-4" />
-            </button>
-            <button
-              className={`flex items-center gap-1 rounded-full px-3 py-2 text-[15px] font-medium ${
-                open === "resources" ? "text-orange" : "text-ink/80"
-              }`}
-              onMouseEnter={() => setOpen("resources")}
-            >
-              Ресурсы
-              <Icon name="chevron" className="h-4 w-4" />
-            </button>
-            <Link
-              href="/seo"
-              className="rounded-full px-3 py-2 text-[15px] font-medium text-ink/80"
-              onMouseEnter={() => setOpen(null)}
-            >
-              SEO
-            </Link>
-            <Link
-              href="/geo"
-              className="rounded-full px-3 py-2 text-[15px] font-medium text-ink/80"
-              onMouseEnter={() => setOpen(null)}
-            >
-              Нейросети
-            </Link>
-            <Link
-              href="/tseny"
-              className="rounded-full px-3 py-2 text-[15px] font-medium text-ink/80"
-              onMouseEnter={() => setOpen(null)}
-            >
-              Тарифы
-            </Link>
+          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Основное меню">
+            {navBtn("platform", "Платформа")}
+            {navBtn("solutions", "Решения")}
+            {navBtn("resources", "Ресурсы")}
+            {plainLink("/seo", "SEO")}
+            {plainLink("/geo", "Нейросети")}
+            {plainLink("/tseny", "Тарифы")}
           </nav>
         </div>
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <a
             href={SITE.telegram}
             target="_blank"
             rel="noopener noreferrer"
-            className="shrink-0 rounded-full opacity-95 transition hover:opacity-100"
+            className="hidden shrink-0 rounded-full opacity-80 transition-opacity hover:opacity-100 sm:block"
             aria-label={`Telegram ${SITE.telegramHandle}`}
           >
-            <TelegramMark className="h-9 w-9" />
+            <TelegramMark className="h-8 w-8" />
           </a>
           <a
             href={SITE.max}
             target="_blank"
             rel="noopener noreferrer"
-            className="shrink-0 rounded-full opacity-95 transition hover:opacity-100"
+            className="hidden shrink-0 rounded-full opacity-80 transition-opacity hover:opacity-100 sm:block"
             aria-label="MAX"
           >
-            <MaxMark className="h-9 w-9" />
+            <MaxMark className="h-8 w-8" />
           </a>
           <div className="hidden items-center gap-2 lg:flex">
             {authed ? (
-              <Link href="/kabinet" className="btn-primary">
+              <Link href="/kabinet" className="btn-primary py-2.5 text-[14px]">
                 Личный кабинет
               </Link>
             ) : (
               <>
-                <Link href="/vhod" className="btn-ghost px-3 py-1.5 text-[13px]">
+                <Link href="/vhod" className="btn-ghost px-3 py-2 text-[14px]">
                   Войти
                 </Link>
-                <div className="flex flex-col items-stretch gap-1.5">
-                  <Link
-                    href="/registratsiya"
-                    className="inline-flex items-center justify-center whitespace-nowrap rounded-full border border-line bg-paper px-3.5 py-2 text-[13px] font-semibold leading-none"
-                  >
-                    Создать аккаунт
-                  </Link>
-                  <Link
-                    href="/demo"
-                    className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-orange px-3.5 py-2 text-[13px] font-semibold leading-none text-white"
-                  >
-                    Заказать демо
-                  </Link>
-                </div>
+                <Link href="/demo" className="btn-outline px-4 py-2.5 text-[14px]">
+                  Заказать демо
+                </Link>
+                <Link href="/registratsiya" className="btn-primary px-4 py-2.5 text-[14px]">
+                  Создать аккаунт
+                </Link>
               </>
             )}
           </div>
           <button
-            className="flex h-10 w-10 items-center justify-center rounded-full lg:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper/70 lg:hidden"
             onClick={() => setMobile((v) => !v)}
             aria-label={mobile ? "Закрыть меню" : "Открыть меню"}
             aria-expanded={mobile}
@@ -262,13 +230,9 @@ export function Header() {
               <div className="grid grid-cols-[1fr_340px]">
                 <div className="grid grid-cols-2 gap-2 p-5">
                   <div>
-                    {PLATFORM.filter((g) =>
-                      ["Исследовать", "Отслеживать"].includes(g.label)
-                    ).map((g) => (
+                    {PLATFORM.filter((g) => ["Измерить"].includes(g.label)).map((g) => (
                       <div key={g.label} className="mb-4">
-                        <div className="px-3 pb-1 text-[13px] font-semibold text-orange">
-                          {g.label}
-                        </div>
+                        <div className="ws-nav-label px-3 pb-1">{g.label}</div>
                         {g.items.map((it) => (
                           <Item key={it.href} {...it} onClick={() => setOpen(null)} />
                         ))}
@@ -276,13 +240,9 @@ export function Header() {
                     ))}
                   </div>
                   <div>
-                    {PLATFORM.filter((g) =>
-                      ["Приоритизировать", "Действовать"].includes(g.label)
-                    ).map((g) => (
+                    {PLATFORM.filter((g) => ["Понять", "Сделать", "Скоро"].includes(g.label)).map((g) => (
                       <div key={g.label} className="mb-4">
-                        <div className="px-3 pb-1 text-[13px] font-semibold text-orange">
-                          {g.label}
-                        </div>
+                        <div className="ws-nav-label px-3 pb-1">{g.label}</div>
                         {g.items.map((it) => (
                           <Item key={it.href} {...it} onClick={() => setOpen(null)} />
                         ))}
@@ -306,15 +266,9 @@ export function Header() {
               <div className="grid grid-cols-[1fr_340px]">
                 <div className="grid grid-cols-2 gap-2 p-5">
                   <div>
-                    {RESOURCES.filter((g) =>
-                      ["Учиться", "Бесплатные инструменты", "Подключать"].includes(
-                        g.label
-                      )
-                    ).map((g) => (
+                    {RESOURCES.filter((g) => ["Учиться", "Бесплатные инструменты", "Подключать"].includes(g.label)).map((g) => (
                       <div key={g.label} className="mb-4">
-                        <div className="px-3 pb-1 text-[13px] font-semibold text-orange">
-                          {g.label}
-                        </div>
+                        <div className="ws-nav-label px-3 pb-1">{g.label}</div>
                         {g.items.map((it) => (
                           <Item key={it.href} {...it} onClick={() => setOpen(null)} />
                         ))}
@@ -322,13 +276,9 @@ export function Header() {
                     ))}
                   </div>
                   <div>
-                    {RESOURCES.filter((g) =>
-                      ["Разрабатывать", "Доказывать", "Партнёрам"].includes(g.label)
-                    ).map((g) => (
+                    {RESOURCES.filter((g) => ["Разрабатывать", "Доказывать", "Партнёрам"].includes(g.label)).map((g) => (
                       <div key={g.label} className="mb-4">
-                        <div className="px-3 pb-1 text-[13px] font-semibold text-orange">
-                          {g.label}
-                        </div>
+                        <div className="ws-nav-label px-3 pb-1">{g.label}</div>
                         {g.items.map((it) => (
                           <Item key={it.href} {...it} onClick={() => setOpen(null)} />
                         ))}
@@ -359,33 +309,22 @@ export function Header() {
                     aria-expanded={opened}
                   >
                     <span className="text-[16px] font-semibold">{sec.title}</span>
-                    <span
-                      className={`shrink-0 text-muted transition ${opened ? "rotate-180" : ""}`}
-                    >
+                    <span className={`shrink-0 text-muted transition-transform ${opened ? "rotate-180" : ""}`}>
                       <Icon name="chevron" className="h-4 w-4" />
                     </span>
                   </button>
                   {opened && (
                     <div className="flex flex-col gap-1 pb-4">
                       {sec.href && (
-                        <Link
-                          href={sec.href}
-                          className="rounded-xl px-3 py-2 text-[14px] font-semibold text-orange"
-                        >
+                        <Link href={sec.href} className="rounded-[var(--radius-sm)] px-3 py-2 text-[14px] font-semibold text-orange-ink">
                           Все страницы раздела
                         </Link>
                       )}
                       {sec.items.map((it) => (
-                        <Link
-                          key={it.href}
-                          href={it.href}
-                          className="rounded-xl px-3 py-2.5 hover:bg-bg-deep"
-                        >
+                        <Link key={it.href} href={it.href} className="rounded-[var(--radius-sm)] px-3 py-2.5 hover:bg-bg-deep">
                           <span className="block text-[15px] font-medium">{it.name}</span>
                           {it.desc && (
-                            <span className="mt-0.5 block text-[13px] leading-snug text-muted">
-                              {it.desc}
-                            </span>
+                            <span className="mt-0.5 block text-[13px] leading-snug text-muted">{it.desc}</span>
                           )}
                         </Link>
                       ))}
@@ -395,37 +334,17 @@ export function Header() {
               );
             })}
             <div className="mt-3 flex flex-col gap-1 text-[15px]">
-              <Link href="/tseny" className="rounded-xl px-3 py-2.5 font-medium">
-                Тарифы
-              </Link>
-              <Link href="/strategiya" className="rounded-xl px-3 py-2.5 font-medium">
-                Стратегии
-              </Link>
-              <Link href="/pochemu-insont" className="rounded-xl px-3 py-2.5 font-medium">
-                Почему INSONT
-              </Link>
-              <Link href="/dlya-komand" className="rounded-xl px-3 py-2.5 font-medium">
-                Для команд
-              </Link>
-              <Link href="/karta-sayta" className="rounded-xl px-3 py-2.5 font-medium">
-                Карта сайта
-              </Link>
+              <Link href="/tseny" className="rounded-[var(--radius-sm)] px-3 py-2.5 font-medium">Тарифы</Link>
+              <Link href="/strategiya" className="rounded-[var(--radius-sm)] px-3 py-2.5 font-medium">Стратегии</Link>
+              <Link href="/pochemu-insont" className="rounded-[var(--radius-sm)] px-3 py-2.5 font-medium">Почему INSONT</Link>
+              <Link href="/dlya-komand" className="rounded-[var(--radius-sm)] px-3 py-2.5 font-medium">Для команд</Link>
+              <Link href="/karta-sayta" className="rounded-[var(--radius-sm)] px-3 py-2.5 font-medium">Карта сайта</Link>
             </div>
             <div className="mt-5 flex flex-col gap-2">
-              <a
-                href={SITE.telegram}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-outline"
-              >
+              <a href={SITE.telegram} target="_blank" rel="noopener noreferrer" className="btn-outline">
                 Telegram {SITE.telegramHandle}
               </a>
-              <a
-                href={SITE.max}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-outline"
-              >
+              <a href={SITE.max} target="_blank" rel="noopener noreferrer" className="btn-outline">
                 Написать в MAX
               </a>
               {authed ? (
@@ -434,11 +353,11 @@ export function Header() {
                 </Link>
               ) : (
                 <>
-                  <Link href="/demo" className="btn-primary">
-                    Заказать демо
-                  </Link>
-                  <Link href="/registratsiya" className="btn-outline">
+                  <Link href="/registratsiya" className="btn-primary">
                     Создать аккаунт
+                  </Link>
+                  <Link href="/demo" className="btn-outline">
+                    Заказать демо
                   </Link>
                   <Link href="/vhod" className="btn-ghost">
                     Войти

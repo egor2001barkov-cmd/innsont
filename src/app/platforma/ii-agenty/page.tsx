@@ -10,6 +10,7 @@ import { MockRobots } from "@/components/TrackMocks";
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
+import { ModuleNotice } from "@/components/ModuleNotice";
 
 const page = FEATURES.find((p) => p.slug === "ii-agenty")!;
 export const metadata: Metadata = pageMetadata(page);
@@ -25,11 +26,11 @@ const faqs = [
   },
   {
     q: "Они сами публикуют?",
-    a: "По умолчанию нет. На корпоративном тарифе можно открыть выгрузку в WordPress. На Росте всё уходит вам на утверждение.",
+    a: "Нет. Самостоятельных агентов пока нет. В готовой части кабинета — у Автора статей — черновик уходит в WordPress и публикуется только после вашего подтверждения.",
   },
   {
     q: "Сколько запусков?",
-    a: "На Старте три пробных. На Базовом 20, на Росте 60. Очередь Центра действий — только с Роста.",
+    a: "Пока нисколько: агентов нет ни на одном тарифе. Очередь задач в Центре действий работает на всех тарифах и собирается из аудита, перелинковки и замера.",
   },
 ];
 
@@ -61,6 +62,17 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="ИИ-агенты" />
+        <ModuleNotice
+          name="ИИ-агенты"
+          what="Задуманы как самостоятельные сценарии: запуск и результат без ручных шагов."
+          now={{
+            text: "Самостоятельных агентов пока нет. Работает конвейер с вашим участием: аудит и замер кладут задачи в Центр действий, а Автор статей пишет страницу по ключу или вопросу — публикация только после подтверждения.",
+            links: [
+              { href: "/platforma/tsentr-deystviy", title: "Центр действий" },
+              { href: "/platforma/avtor-statey", title: "Автор статей" },
+            ],
+          }}
+        />
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
           {page.eyebrow}
         </p>
@@ -78,7 +90,6 @@ export default function Page() {
           items={[
             { k: "Откуда задача", v: "Из очереди" },
             { k: "Публикация", v: "После вашего «ок»" },
-            { k: "На Росте", v: "60 запусков" },
             { k: "Замер", v: "На 14 и 28 день" },
           ]}
         />
@@ -196,7 +207,7 @@ export default function Page() {
             { href: "/platforma/kontent-agent", title: "Контент-агент", desc: "Карточки, Дзен, письма" },
             { href: "/deystvovat", title: "Три рычага", desc: "Страница, упоминание, роботы" },
             { href: "/keysy/foxford", title: "Кейс Фоксфорд", desc: "Карточки курсов вместо десятой статьи" },
-            { href: "/tseny", title: "Тарифы", desc: "Пробные запуски есть уже на Старте" },
+            { href: "/tseny", title: "Тарифы", desc: "Что входит в тарифы сейчас" },
           ]}
         />
       </article>

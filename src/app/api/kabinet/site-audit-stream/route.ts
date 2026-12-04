@@ -4,6 +4,9 @@ import { publicProfile, trySpend } from "@/lib/store/accounts";
 import { applyContentToAudit, auditSite } from "@/lib/site-audit";
 import { deepAudit } from "@/lib/deep-audit";
 import { indexShareFor } from "@/lib/index-share";
+import { actionsFromAudit } from "@/lib/actions/collect";
+import { upsertActions } from "@/lib/store/actions";
+import { saveAuditSummary } from "@/lib/store/audits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,7 +63,12 @@ export async function POST(req: Request) {
         const index = await indexShareFor(acc.id, body.projectId, deep.indexing.sitemapUrls);
         const finalAudit = applyContentToAudit(audit, deep, index);
         send({ type: "status", label: "Собираем план действий", progress: 95 });
-        send({ type: "done", audit: finalAudit, deep, profile: publicProfile(acc) });
+        // Запоминаем, что аудит уже был, и сверяем очередь задач с находками:
+        // новые причины становятся задачами, исправленные закрываются сами
+        const projectId = String(body.projectId || "site").slice(0, 80);
+        saveAuditSummary(acc.id, projectId, finalAudit);
+        const queue = upsertActions(acc.id, projectId, "audit", "site", actionsFromAudit(finalAudit, projectId));
+        send({ type: "done", audit: finalAudit, deep, profile: publicProfile(acc), queue });
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : "Аудит прервался" });
       } finally {

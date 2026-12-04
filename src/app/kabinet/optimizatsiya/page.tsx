@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Gauge } from "@/components/kabinet/Charts";
 import { useWorkspace } from "@/components/kabinet/useWorkspace";
-import { loadActions, saveActions, type ActionItem } from "@/lib/workspace";
 
 type Finding = {
   id: string;
@@ -72,25 +71,39 @@ export default function OptimizePage() {
     setAudit(data.audit);
   }
 
-  function pushToActions() {
+  // Находки проверки одной страницы уходят в общую очередь задач на сервере
+  async function pushToActions() {
     if (!audit) return;
     const top = audit.findings.filter((f) => f.severity !== "желательно").slice(0, 5);
     if (!top.length) {
       setSavedNote("Критичных проблем нет — добавлять нечего.");
       return;
     }
-    const items: ActionItem[] = loadActions();
-    const fresh: ActionItem[] = top.map((f) => ({
-      id: `audit-${Date.now()}-${f.id}`,
-      projectId: project!.id,
-      cat: "Техника",
-      title: `[${f.area}] ${f.title}`,
-      impact: f.severity === "критично" ? "Высокий" : "Средний",
-      status: "Открыто",
-      detail: `${f.detail} Как чинить: ${f.fix}`,
-    }));
-    saveActions([...fresh, ...items]);
-    setSavedNote(`Добавлено в «Центр действий»: ${fresh.length} задач.`);
+    setSavedNote("Добавляем в очередь…");
+    try {
+      const res = await fetch("/api/kabinet/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          scope: `page:${site}`,
+          items: top.map((f) => ({
+            key: `${site}|${f.id}`,
+            cat: "Техника" as const,
+            impact: f.severity === "критично" ? ("high" as const) : ("medium" as const),
+            title: `${f.title} — ${site}`,
+            detail: `${f.detail} Как чинить: ${f.fix}`,
+            url: site,
+            link: { label: "Проверка страницы", href: "/kabinet/optimizatsiya" },
+          })),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { queue?: { added: number }; error?: string };
+      setSavedNote(res.ok ? `В очереди ${data.queue?.added ?? 0} новых задач по этой странице.` : data.error || "Не удалось добавить задачи");
+      window.dispatchEvent(new Event("insont-actions"));
+    } catch {
+      setSavedNote("Сеть недоступна — задачи не добавлены");
+    }
   }
 
   const f = audit?.facts;
@@ -157,7 +170,7 @@ export default function OptimizePage() {
               )}
             </ul>
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <button className="ws-btn ws-btn-outline" onClick={pushToActions}>
+              <button className="ws-btn ws-btn-outline" onClick={() => void pushToActions()}>
                 Добавить проблемы в «Центр действий»
               </button>
               {savedNote && <span className="text-[13px] text-[#0f766e]">{savedNote}</span>}

@@ -14,6 +14,7 @@ import { MockMerchants, MockShelf, MockSkuTable } from "@/components/TrackMocks"
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
+import { ModuleNotice } from "@/components/ModuleNotice";
 
 const page = FEATURES.find((p) => p.slug === "treker-pokupok")!;
 export const metadata: Metadata = pageMetadata(page);
@@ -25,7 +26,7 @@ const faqs = [
   },
   {
     q: "На каком тарифе есть?",
-    a: "На Старте и Базовом трекера покупок нет. Он появляется на Росте, вместе с очередью работ. До этого хватает мониторинга: видно, называют ли бренд, даже без артикула.",
+    a: "Ни на каком: модуль в разработке и в тарифы не входит. Когда он будет готов, условия появятся на этой странице и в тарифах. До этого Исследователь брендов показывает, называют ли модели вашу компанию.",
   },
   {
     q: "Нужен фид?",
@@ -65,6 +66,17 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="Трекер покупок" />
+        <ModuleNotice
+          name="Трекер ИИ-покупок"
+          what="Задуман как наблюдение за тем, какой товар модель советует купить и куда ведёт покупателя."
+          now={{
+            text: "Отслеживать артикулы и ссылки на маркетплейсы в ответах мы пока не умеем. Уже работает замер по вопросам клиентов: какую компанию модель называет в вашей нише.",
+            links: [
+              { href: "/platforma/issledovatel-brendov", title: "Исследователь брендов" },
+              { href: "/kabinet/issledovanie", title: "Открыть замер в кабинете" },
+            ],
+          }}
+        />
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
           {page.eyebrow}
         </p>
@@ -259,7 +271,7 @@ export default function Page() {
               title: "Коммерческие факторы",
               desc: "То же, что модели хотят увидеть на карточке",
             },
-            { href: "/tseny", title: "Тарифы", desc: "Трекер покупок — на Росте" },
+            { href: "/tseny", title: "Тарифы", desc: "Что входит в тарифы сейчас" },
           ]}
         />
       </article>

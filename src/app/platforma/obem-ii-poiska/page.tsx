@@ -15,6 +15,7 @@ import {
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
+import { ModuleNotice } from "@/components/ModuleNotice";
 import type { ReactNode } from "react";
 
 function Block({
@@ -58,7 +59,7 @@ const faqs = [
   },
   {
     q: "Какие площадки вы смотрите?",
-    a: "GigaChat, YandexGPT, Алиса, ChatGPT и Gemini. На тарифе Старт — ChatGPT и GigaChat. Остальные открываются на Базовом и выше.",
+    a: "Автоматически отвечают DeepSeek и YandexGPT — на любом тарифе. Ответы GigaChat, ChatGPT и Алисы вставляются в таблицу вручную. Сам объём запросов к нейросетям мы пока не измеряем — модуль в разработке.",
   },
   {
     q: "Насколько точна аудитория по возрасту?",
@@ -94,6 +95,17 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="Объём ИИ-поиска" />
+        <ModuleNotice
+          name="Объём ИИ-поиска"
+          what="Задуман как статистика: сколько запросов в вашей нише уходят нейросетям."
+          now={{
+            text: "Пока объём запросов к нейросетям мы не измеряем. Работает другое: замер по вашим вопросам показывает, советуют ли модели вас или конкурента.",
+            links: [
+              { href: "/platforma/issledovatel-brendov", title: "Исследователь брендов" },
+              { href: "/kabinet/issledovanie", title: "Открыть замер в кабинете" },
+            ],
+          }}
+        />
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
           {page.eyebrow}
         </p>

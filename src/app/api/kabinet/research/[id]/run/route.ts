@@ -10,6 +10,8 @@ import {
   type ModelId,
 } from "@/lib/brand-research";
 import { refundSpend, trySpend, publicProfile } from "@/lib/store/accounts";
+import { actionsFromResearch } from "@/lib/actions/collect";
+import { upsertActions } from "@/lib/store/actions";
 import { addAnswers, getResearch, publicResearch, type ResearchAnswer } from "@/lib/store/research";
 
 export const runtime = "nodejs";
@@ -95,11 +97,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
 
   const fresh = getResearch(acc.id, item.id);
+  // Вопросы, где бренд не назвали, становятся задачей очереди; когда замер чистый — задача закрывается сама
+  const actionQueue = fresh ? upsertActions(acc.id, "", "research", fresh.id, actionsFromResearch(fresh)) : undefined;
   return NextResponse.json({
     item: publicResearch(fresh ?? saved),
     answered: results.length,
     failed,
     refunded: refund,
     profile: publicProfile(spend.acc),
+    queue: actionQueue,
   });
 }

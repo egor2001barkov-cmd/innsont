@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Gauge, HBars } from "@/components/kabinet/Charts";
 import { useWorkspace } from "@/components/kabinet/useWorkspace";
 import { saveSession, type Session } from "@/lib/session";
-import { loadActions, saveActions, type ActionItem } from "@/lib/workspace";
+
+/** Что аудит сделал с очередью задач: сколько добавил и сколько закрыл повторной проверкой. */
+type QueueNote = { added: number; autoClosed: number };
 
 type Finding = {
   id: string;
@@ -97,7 +100,8 @@ export default function AuditPage() {
   const [elapsed, setElapsed] = useState(0);
   const [err, setErr] = useState("");
   const [sev, setSev] = useState("все");
-  const [savedNote, setSavedNote] = useState("");
+  // Сервер сам кладёт находки в очередь задач и в конце потока сообщает, сколько добавил и закрыл
+  const [queueNote, setQueueNote] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const [depth, setDepth] = useState<"быстрый" | "полный">("полный");
   const [modules, setModules] = useState<Set<AuditModule>>(new Set(Object.keys(MODULE_LABELS) as AuditModule[]));
@@ -126,11 +130,11 @@ export default function AuditPage() {
   async function run() {
     setBusy(true);
     setErr("");
-    setSavedNote("");
+    setQueueNote("");
     setAudit(null);
     const targetUrl = customUrl.trim() || project!.url;
     setLive({ stage: "Проверяем robots.txt и sitemap", progress: 4, pages: [], startedAt: Date.now() });
-    let data: { audit?: Audit; deep?: Audit["deep"]; error?: string; profile?: Partial<Session> } = {};
+    let data: { audit?: Audit; deep?: Audit["deep"]; error?: string; profile?: Partial<Session>; queue?: QueueNote } = {};
 
     async function legacy() {
       const res = await fetch("/api/kabinet/site-audit", {
@@ -167,7 +171,7 @@ export default function AuditPage() {
           const evt = JSON.parse(line.slice(5).trim()) as {
             type: string; label?: string; progress?: number; audit?: Audit; deep?: Audit["deep"];
             url?: string; status?: number; words?: number; humanHits?: number;
-            message?: string; profile?: Partial<Session>;
+            message?: string; profile?: Partial<Session>; queue?: QueueNote;
           };
           if (evt.type === "status") {
             setLive((p) => (p ? { ...p, stage: evt.label || p.stage, progress: evt.progress ?? p.progress } : p));
@@ -176,7 +180,7 @@ export default function AuditPage() {
           } else if (evt.type === "audit") {
             data.audit = evt.audit;
           } else if (evt.type === "done") {
-            data.audit = evt.audit; data.deep = evt.deep; data.profile = evt.profile; finished = true;
+            data.audit = evt.audit; data.deep = evt.deep; data.profile = evt.profile; data.queue = evt.queue; finished = true;
           } else if (evt.type === "error") {
             throw new Error(evt.message || "Аудит прервался");
           }
@@ -201,6 +205,17 @@ export default function AuditPage() {
       setErr(data.error || "Не удалось выполнить аудит");
       return;
     }
+    if (data.queue && (data.queue.added || data.queue.autoClosed)) {
+      setQueueNote(
+        [
+          data.queue.added ? `В очереди ${data.queue.added} новых задач` : "",
+          data.queue.autoClosed ? `${data.queue.autoClosed} задач закрылись сами: повторный аудит не нашёл их причину` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") + ".",
+      );
+      window.dispatchEvent(new Event("insont-actions"));
+    }
     // фильтруем находки по выбранным модулям
     const filtered = data.audit.findings.filter((f) => {
       const area = f.area.toLowerCase();
@@ -223,26 +238,6 @@ export default function AuditPage() {
       );
       window.dispatchEvent(new Event("insont-workspace"));
     } catch { /* */ }
-  }
-
-  function pushToActions() {
-    if (!audit) return;
-    const top = audit.findings.filter((f) => f.severity === "critical" || f.severity === "high").slice(0, 6);
-    if (!top.length) {
-      setSavedNote("Критичного нет — добавлять нечего.");
-      return;
-    }
-    const fresh: ActionItem[] = top.map((f) => ({
-      id: `site-audit-${Date.now()}-${f.id}`,
-      projectId: project!.id,
-      cat: f.area.includes("Коммерч") ? "Контент" : "Техника",
-      title: `[${f.area}] ${f.title}`,
-      impact: f.severity === "critical" ? "Высокий" : "Средний",
-      status: "Открыто",
-      detail: `${f.detail} Чинить: ${f.fix} Проверка: ${f.watch}`,
-    }));
-    saveActions([...fresh, ...loadActions()]);
-    setSavedNote(`Добавлено: ${fresh.length} задач.`);
   }
 
   function exportReport() {
@@ -377,7 +372,7 @@ export default function AuditPage() {
                 Коммерческие: {[["тел", audit.facts.commercial.phone], ["ИНН", audit.facts.commercial.innOrgrn], ["адрес", audit.facts.commercial.address], ["цены", audit.facts.commercial.prices]].map(([l, v]) => `${v ? "✓" : "—"} ${l}`).join(" · ")}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button className="ws-btn ws-btn-outline py-1.5 text-[12px]" onClick={pushToActions}>В Центр действий</button>
+                <Link href="/kabinet/deystviya" className="ws-btn ws-btn-outline py-1.5 text-[12px]">Центр действий →</Link>
                 <button className="ws-btn ws-btn-outline py-1.5 text-[12px]" onClick={exportReport}>Скачать .md</button>
                 <a href="/kabinet/kanibalizatsiya" className="ws-btn ws-btn-outline py-1.5 text-[12px]">
                   Проверить каннибализацию →
@@ -580,7 +575,7 @@ export default function AuditPage() {
                 <option value="желательно">Желательно</option>
               </select>
             </div>
-            {savedNote && <p className="px-4 pt-3 text-[13px] text-[#0f766e]">{savedNote}</p>}
+            {queueNote && <p className="px-4 pt-3 text-[13px] text-[#0f766e]">{queueNote}</p>}
             <ul className="divide-y divide-[#f3f4f6]">
               {shown.map((f) => (
                 <li key={f.id} className={`p-4 ${f.severity === "critical" ? "border-l-4 border-l-[#dc2626]" : f.severity === "high" ? "border-l-4 border-l-[#ea580c]" : ""}`}>
@@ -589,24 +584,11 @@ export default function AuditPage() {
                       {SEV[f.severity].label}
                     </span>
                     <span className="text-[11px] font-medium uppercase tracking-wide text-[#9ca3af]">{f.area}</span>
-                    <button
-                      className="ml-auto text-[11px] text-[#6b7280] underline hover:text-[#ea580c]"
-                      onClick={() => {
-                        const item: ActionItem = {
-                          id: "audit-" + f.id,
-                          projectId: project?.id || "общее",
-                          cat: f.area.includes("Контент") ? "Контент" : "Техника",
-                          title: `[${SEV[f.severity].label}] ${f.title}`,
-                          impact: f.severity === "critical" ? "Высокий" : f.severity === "high" ? "Средний" : "Низкий",
-                          status: "Открыто",
-                          detail: `${f.detail} — Чинить: ${f.fix}`,
-                        };
-                        saveActions([...loadActions().filter((a) => a.id !== item.id), item]);
-                        setSavedNote(`Добавлено в «Действия»: ${f.title}`);
-                      }}
-                    >
-                      + в Действия
-                    </button>
+                    {f.severity !== "low" && (
+                      <Link href="/kabinet/deystviya" className="ml-auto text-[11px] text-[#6b7280] underline hover:text-[#ea580c]">
+                        в очереди →
+                      </Link>
+                    )}
                   </div>
                   <div className="mt-1 font-medium">{f.title}</div>
                   {f.detail && <div className="text-[13px] text-[#6b7280]">{f.detail}</div>}

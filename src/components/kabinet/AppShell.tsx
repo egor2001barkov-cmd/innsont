@@ -16,35 +16,40 @@ import {
 } from "@/lib/workspace";
 import { BrandMark, Ico } from "./icons";
 
-// Навигация в стиле Writesonic: фокусный сайдбар, конвейер «Создать → Проверить → Опубликовать»
-const NAV = [
-  { href: "/kabinet", label: "Главная", icon: "home", exact: true },
-  { href: "/kabinet/shablony", label: "Шаблоны", icon: "grid" },
-  { href: "/kabinet/statyi", label: "Создать статью", icon: "edit" },
-  { href: "/kabinet/kontent", label: "Мой контент", icon: "file" },
-  { href: "/kabinet/plan", label: "Контент-план", icon: "chart" },
-];
+// Меню повторяет порядок работы в кабинете: измерить → понять → сделать → проверить.
+// В каждой группе только те разделы, которые действительно работают.
+type NavItem = { href: string; label: string; icon: string; exact?: boolean; badge?: "actions" };
 
-const SEO_TOOLS = [
-  { href: "/kabinet/bulk", label: "Пакетная генерация", icon: "spark" },
+const NAV: NavItem[] = [{ href: "/kabinet", label: "Главная", icon: "home", exact: true }];
+
+/** «Измерить»: разделы, которые собирают данные о сайте и брендах. */
+const MEASURE: NavItem[] = [
+  { href: "/kabinet/issledovanie", label: "Исследователь", icon: "search" },
+  { href: "/kabinet/vidimost", label: "Видимость в поиске", icon: "chart" },
+  { href: "/kabinet/audit", label: "Аудит сайта", icon: "check" },
   { href: "/kabinet/perelinkovka", label: "Перелинковка", icon: "link" },
-  { href: "/kabinet/humanizer", label: "Очеловечиватель", icon: "pen" },
-  { href: "/kabinet/kluchi", label: "Ключи (Wordstat)", icon: "key" },
-  { href: "/kabinet/kanibalizatsiya", label: "Каннибализация", icon: "search" },
-];
-
-const ANALYTICS = [
-  { href: "/kabinet/audit", label: "Аудит сайта", icon: "search" },
-  { href: "/kabinet/otchet", label: "Недельный отчёт", icon: "chart" },
   { href: "/kabinet/konkurenty", label: "Конкуренты", icon: "chart" },
   { href: "/kabinet/boty", label: "ИИ-боты", icon: "bot" },
+  { href: "/kabinet/otchet", label: "Недельный отчёт", icon: "chart" },
 ];
 
-const SETTINGS = [
+/** «Сделать»: очередь работ и инструменты, которыми её закрывают. */
+const ACT: NavItem[] = [
+  { href: "/kabinet/deystviya", label: "Центр действий", icon: "zap", badge: "actions" },
+  { href: "/kabinet/plan", label: "Контент-план", icon: "chart" },
+  { href: "/kabinet/kluchi", label: "Ключи (Wordstat)", icon: "key" },
+  { href: "/kabinet/statyi", label: "Создать статью", icon: "edit" },
+  { href: "/kabinet/bulk", label: "Пакетная генерация", icon: "spark" },
+  { href: "/kabinet/kontent", label: "Мой контент", icon: "file" },
+  { href: "/kabinet/kanibalizatsiya", label: "Каннибализация", icon: "search" },
+  { href: "/kabinet/humanizer", label: "Очеловечиватель", icon: "pen" },
+  { href: "/kabinet/shablony", label: "Шаблоны", icon: "grid" },
+];
+
+const SETTINGS: NavItem[] = [
   { href: "/kabinet/integratsii", label: "Интеграции", icon: "wrench" },
-  { href: "/kabinet/api", label: "API-ключи", icon: "key" },
   { href: "/kabinet/stili", label: "Стили письма", icon: "pen" },
-  { href: "/kabinet/deystviya", label: "Центр действий", icon: "zap" },
+  { href: "/kabinet/api", label: "API-ключи", icon: "key" },
   { href: "/kabinet/druzia", label: "Пригласить друга", icon: "mail" },
 ];
 
@@ -76,8 +81,8 @@ const TITLES: Record<string, string> = {
   "/kabinet/optimizatsiya": "Оптимизация",
   "/kabinet/strategiya": "Стратегия",
   "/kabinet/pereupakovka": "Переупаковка",
-  "/kabinet/vidimost": "Видимость",
-  "/kabinet/issledovanie": "Исследование",
+  "/kabinet/vidimost": "Видимость в поиске",
+  "/kabinet/issledovanie": "Исследователь брендов",
   "/kabinet/posadochnye": "Посадочные",
   "/kabinet/posadochnye/spisok": "Посадочные · страницы",
   "/kabinet/posadochnye/karta": "Посадочные · карта",
@@ -86,27 +91,33 @@ const TITLES: Record<string, string> = {
   "/kabinet/regiony/yandex": "Регионы · Яндекс",
 };
 
-function NavLink({
-  href,
-  label,
-  icon,
-  active,
-}: {
-  href: string;
-  label: string;
-  icon: string;
-  active: boolean;
-}) {
+function NavLink({ href, label, icon, active, count }: NavItem & { active: boolean; count?: number }) {
   return (
     <Link
       href={href}
-      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] ${
-        active ? "bg-[#f3f4f6] font-medium text-[#111827]" : "text-[#4b5563] hover:bg-[#f7f7f8]"
+      aria-current={active ? "page" : undefined}
+      className={`group relative flex items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-[7px] text-[14px] transition-colors ${
+        active
+          ? "bg-paper font-semibold text-ink shadow-[var(--shadow-sm)]"
+          : "text-ink-soft hover:bg-paper/70 hover:text-ink"
       }`}
     >
-      <Ico name={icon} className="h-[16px] w-[16px] shrink-0 text-[#6b7280]" />
+      {active && <span className="absolute -left-3 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-orange" />}
+      <Ico name={icon} className={`h-[16px] w-[16px] shrink-0 ${active ? "text-orange-ink" : "text-muted group-hover:text-ink"}`} />
       <span className="truncate">{label}</span>
+      {count ? (
+        <span className="ml-auto rounded-full bg-orange px-1.5 py-px text-[11px] font-semibold leading-4 text-white tabular-nums">{count}</span>
+      ) : null}
     </Link>
+  );
+}
+
+function NavGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-5">
+      <div className="ws-nav-label px-2.5 pb-1.5">{title}</div>
+      <nav className="space-y-0.5">{children}</nav>
+    </div>
   );
 }
 
@@ -122,6 +133,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileNav, setMobileNav] = useState(false);
   const [q, setQ] = useState("");
   const [toast, setToast] = useState("");
+  // Число открытых задач у пункта «Центр действий»: страница очереди сообщает об изменении событием
+  const [openActions, setOpenActions] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => {
+      void fetch("/api/kabinet/actions?count=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setOpenActions(typeof d?.open === "number" ? d.open : 0))
+        .catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener("insont-actions", refresh);
+    return () => window.removeEventListener("insont-actions", refresh);
+  }, [pathname, activeId]);
 
   useEffect(() => {
     // Один раз на монтирование: сверяем локальную сессию с серверной cookie-сессией.
@@ -308,32 +333,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      <div className="mt-4 px-2 text-[11px] font-semibold uppercase tracking-wide text-[#9ca3af]">
-        Инструменты
-      </div>
-      <nav className="mt-1 space-y-0.5">
-        {SEO_TOOLS.map((n) => (
+      <NavGroup title="Измерить">
+        {MEASURE.map((n) => (
           <NavLink key={n.href} {...n} active={pathname.startsWith(n.href)} />
         ))}
-      </nav>
+      </NavGroup>
 
-      <div className="mt-4 px-2 text-[11px] font-semibold uppercase tracking-wide text-[#9ca3af]">
-        Аналитика
-      </div>
-      <nav className="mt-1 space-y-0.5">
-        {ANALYTICS.map((n) => (
-          <NavLink key={n.href} {...n} active={pathname.startsWith(n.href)} />
+      <NavGroup title="Сделать">
+        {ACT.map((n) => (
+          <NavLink key={n.href} {...n} active={pathname.startsWith(n.href)} count={n.badge === "actions" ? openActions : undefined} />
         ))}
-      </nav>
+      </NavGroup>
 
-      <div className="mt-4 px-2 text-[11px] font-semibold uppercase tracking-wide text-[#9ca3af]">
-        Настройки
-      </div>
-      <nav className="mt-1 space-y-0.5">
+      <NavGroup title="Настройки">
         {SETTINGS.map((n) => (
           <NavLink key={n.href} {...n} active={pathname.startsWith(n.href)} />
         ))}
-      </nav>
+      </NavGroup>
 
       {dev ? (
         <div className="mt-5 rounded-lg bg-[#111827] px-3 py-2 text-center text-[12px] font-medium text-white">
@@ -342,7 +358,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : (
         <Link
           href="/kabinet/tarify"
-          className="mt-5 flex items-center justify-center gap-1.5 rounded-lg border border-[#fdba74] px-3 py-2 text-[13.5px] font-semibold text-[#ea580c] hover:bg-[#fff7ed]"
+          className="mt-5 flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-orange-soft px-3 py-2 text-[13.5px] font-semibold text-orange-ink transition-colors hover:brightness-95"
         >
           <Ico name="spark" className="h-4 w-4" /> Обновить тариф
         </Link>
@@ -411,12 +427,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <header className="flex items-center justify-between border-b border-[#ececec] bg-white px-4 py-3 md:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 py-3 backdrop-blur-md md:px-8">
           <div className="flex items-center gap-2">
             <button className="md:hidden" onClick={() => setMobileNav(true)} aria-label="Меню">
               <Ico name="home" />
             </button>
-            <h1 className="truncate text-[15px] font-semibold">{title}</h1>
+            <h1 className="truncate text-[16px] font-semibold tracking-tight">{title}</h1>
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -434,7 +450,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="flex-1 overflow-auto p-4 md:p-8">{children}</div>
+        <div className="flex-1 overflow-auto p-4 md:px-8 md:py-7">{children}</div>
       </div>
 
       {mobileNav && (
@@ -526,6 +542,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <ul className="mt-4 space-y-3 text-[14px] leading-relaxed text-[#374151]">
+              <li>Порядок работы: измерить (исследователь, аудит, видимость) → понять → закрыть задачи в «Центре действий».</li>
               <li>
                 Раздел «Ключи»: Wordstat API (токен) + подсказки Яндекса + посадочные конкурентов по сфере.
               </li>
@@ -534,9 +551,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <li>
                 Исследователь брендов: DeepSeek и YandexGPT опрашиваются автоматически, ответы GigaChat, ChatGPT и
                 Алисы вставляются в таблицу вручную.
-              </li>
-              <li>
-                Инфографика строится по выбранному проекту. Сайт и конкурентов задаёте сами.
               </li>
               <li>
                 <Link href="/resursy/pomoshch" className="font-medium text-[#ea580c]" onClick={() => setHelp(false)}>

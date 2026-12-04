@@ -10,6 +10,7 @@ import { BigStatGrid, ChatGptAdFrame } from "@/components/HeroMocks";
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
+import { ModuleNotice } from "@/components/ModuleNotice";
 
 const page = FEATURES.find((p) => p.slug === "treker-reklamy")!;
 export const metadata: Metadata = pageMetadata(page);
@@ -25,7 +26,7 @@ const faqs = [
   },
   {
     q: "На каком тарифе?",
-    a: "Обзор — на Базовом. Нормальный трекер вместе с покупками — на Росте. На Старте его нет: сначала разберитесь с витриной и позициями.",
+    a: "Ни на каком: модуль в разработке и в тарифы не входит. Когда он будет готов, условия появятся на этой странице и в тарифах.",
   },
   {
     q: "Это замена Директу?",
@@ -61,6 +62,17 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="Трекер рекламы" />
+        <ModuleNotice
+          name="Трекер ИИ-рекламы"
+          what="Задуман как наблюдение за рекламой и товарными блоками внутри ответов нейросетей."
+          now={{
+            text: "Следить за рекламой в ответах мы пока не умеем. Уже работает замер по вопросам клиентов: какую компанию модель называет в вашей нише.",
+            links: [
+              { href: "/platforma/issledovatel-brendov", title: "Исследователь брендов" },
+              { href: "/kabinet/issledovanie", title: "Открыть замер в кабинете" },
+            ],
+          }}
+        />
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
           {page.eyebrow}
         </p>

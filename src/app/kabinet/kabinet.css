@@ -1,41 +1,34 @@
+/* Кабинет держится на общих токенах сайта (globals.css): один шрифт, одна палитра,
+   одна тёмная тема — сайт и кабинет выглядят как один продукт. */
 .ws-app {
-  --ws-orange: #e8590c;
-  --ws-orange-dark: #c2410c;
-  --ws-ink: #111827;
-  --ws-mute: #6b7280;
-  --ws-line: #e5e7eb;
-  --ws-soft: #f3f4f6;
-  --ws-bg: #f7f7f8;
-  --ws-card: #ffffff;
-  --ws-hover: #f9fafb;
+  --ws-orange: var(--orange);
+  --ws-orange-dark: var(--orange-dark);
+  --ws-orange-ink: var(--orange-ink);
+  --ws-ink: var(--ink);
+  --ws-mute: var(--muted);
+  --ws-line: var(--line);
+  --ws-soft: var(--bg-deep);
+  --ws-bg: var(--bg);
+  --ws-card: var(--paper);
+  --ws-hover: var(--bg-deep);
   min-height: 100vh;
   background: var(--ws-bg);
   color: var(--ws-ink);
-  font-family: "Manrope", var(--font-sans), Onest, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.6;
-  font-feature-settings: "ss01" 1, "cv11" 1;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
-}
-
-html[data-theme="dark"] .ws-app {
-  --ws-ink: #f3f4f6;
-  --ws-mute: #9ca3af;
-  --ws-line: #2a2e36;
-  --ws-soft: #1c2027;
-  --ws-bg: #0f1217;
-  --ws-card: #171b22;
-  --ws-hover: #222833;
 }
 
 .ws-app h1,
 .ws-app h2,
 .ws-app h3,
 .ws-app h4 {
-  font-family: "Playfair Display", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  letter-spacing: -0.015em;
+  font-family: var(--font-sans);
+  letter-spacing: -0.022em;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.22;
 }
 
 .ws-app h1 {
@@ -48,6 +41,13 @@ html[data-theme="dark"] .ws-app {
 
 .ws-app h3 {
   font-size: clamp(16px, 1.3vw, 19px);
+}
+
+/* Заголовок раздела в верхней полосе — небольшой: крупный заголовок нужен в теле страницы */
+.ws-app header h1 {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 
 /* Крупнее мелкий текст интерфейса: в кабинете было 11–13px */
@@ -68,8 +68,8 @@ html[data-theme="dark"] .ws-app {
 }
 
 .ws-app .ws-card {
-  border-radius: 16px;
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 8px 24px rgba(17, 24, 39, 0.04);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .ws-card {
@@ -77,7 +77,7 @@ html[data-theme="dark"] .ws-app {
   max-width: 100%;
   background: var(--ws-card);
   border: 1px solid var(--ws-line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 
 .ws-card:has(.ws-table) {
@@ -95,46 +95,64 @@ html[data-theme="dark"] .ws-app {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   font-size: 14px;
   padding: 9px 16px;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
 }
 
 .ws-btn-primary {
-  background: var(--ws-orange);
+  background: linear-gradient(180deg, #ff8247 0%, var(--orange) 52%, #f75a17 100%);
   color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 16px -8px color-mix(in srgb, #f75a17 60%, transparent);
 }
 
 .ws-btn-primary:hover {
-  background: var(--ws-orange-dark);
+  background: linear-gradient(180deg, #ff8f60 0%, var(--orange) 52%, #f75a17 100%);
+  transform: translateY(-1px);
+}
+
+.ws-btn-primary:disabled {
+  opacity: 0.6;
+  transform: none;
 }
 
 .ws-btn-outline {
   background: var(--ws-card);
   border: 1px solid var(--ws-line);
   color: var(--ws-ink);
+  box-shadow: var(--shadow-sm);
 }
 
 .ws-btn-outline:hover {
+  border-color: var(--line-strong);
   background: var(--ws-soft);
 }
 
 .ws-input {
   width: 100%;
-  border: 1px solid var(--ws-line);
+  border: 1px solid var(--line-strong);
   background: var(--ws-card);
   color: var(--ws-ink);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 9px 12px;
   font-size: 14px;
   outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .ws-input:focus {
-  border-color: var(--ws-orange);
-  box-shadow: 0 0 0 3px rgba(232, 89, 12, 0.12);
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 18%, transparent);
 }
 
 .ws-table {
@@ -145,9 +163,10 @@ html[data-theme="dark"] .ws-app {
 
 .ws-table th {
   text-align: left;
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ws-mute);
   padding: 10px 12px;
@@ -255,7 +274,7 @@ html[data-theme="dark"] .ws-app .hover\:text-\[\#111827\]:hover {
 
 .ws-write-pct {
   margin-left: 10px;
-  color: var(--ws-orange);
+  color: var(--ws-orange-ink);
   font-weight: 600;
 }
 
@@ -302,7 +321,7 @@ html[data-theme="dark"] .ws-app .hover\:text-\[\#111827\]:hover {
 
 .ws-think summary::before {
   content: "▸ ";
-  color: var(--ws-orange);
+  color: var(--ws-orange-ink);
 }
 
 .ws-think[open] summary::before {
@@ -313,7 +332,7 @@ html[data-theme="dark"] .ws-app .hover\:text-\[\#111827\]:hover {
   margin-top: 8px;
   max-height: 74px;
   overflow: hidden;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--ws-mute);
@@ -447,7 +466,7 @@ html[data-theme="dark"] .ws-app .hover\:text-\[\#111827\]:hover {
 
 /* моноширинный только для кода и ключей: в остальных местах — обычный шрифт */
 .ws-app .font-mono:not(code):not(pre) {
-  font-family: "Manrope", var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
   letter-spacing: 0;
 }
 
@@ -507,4 +526,14 @@ html[data-theme="dark"] .ws-app .hover\:text-\[\#111827\]:hover {
 .ws-spinner-dark {
   border-color: rgba(124, 58, 237, 0.25);
   border-top-color: #7c3aed;
+}
+
+/* Подписи групп меню и разделов кабинета: небольшие, моноширинные */
+.ws-app .ws-nav-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
 }

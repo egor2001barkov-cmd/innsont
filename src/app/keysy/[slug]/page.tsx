@@ -62,6 +62,18 @@ export default async function Page({
         </p>
         <h1 className="mt-3 text-4xl leading-tight md:text-5xl">{item.title}</h1>
         <p className="mt-5 text-lg text-[#3a3632]">{item.description}</p>
+        {/* Честная пометка: кейсы собраны как сценарии «как выглядела бы работа с таким сайтом»,
+            а не по проектам с названными компаниями */}
+        <aside
+          role="note"
+          className="mt-6 rounded-[var(--radius-lg)] border border-line bg-paper p-5 text-[15px] leading-relaxed text-ink-soft shadow-[var(--shadow-sm)]"
+        >
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-orange-ink">Разбор-сценарий</span>
+          <p className="mt-1.5">
+            Это не отчёт о работе с клиентом. Разбор показывает, как выглядела бы работа с сайтом такого типа;
+            проекта с компанией «{item.company}» у INSONT не было, цифры и сроки здесь — модельные.
+          </p>
+        </aside>
         <div className="mt-8 grid gap-3 sm:grid-cols-3">
           {item.result.map((r) => (
             <div key={r.k} className="card p-4">

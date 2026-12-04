@@ -3,7 +3,6 @@ import Link from "next/link";
 import { formatRub, PLANS } from "@/lib/site";
 import { Icon, IndustryIcon } from "./Icons";
 import { Ico } from "./kabinet/icons";
-import { ReviewsCarousel } from "./ReviewsCarousel";
 
 export function HeroPlanStrip() {
   return (
@@ -302,7 +301,7 @@ export function SeoBridge() {
           textAnchor="middle"
           fill="white"
           fontSize="22"
-          fontFamily="Onest, sans-serif"
+          fontFamily="Inter, sans-serif"
           fontWeight="700"
         >
           INSONT
@@ -1017,7 +1016,6 @@ export function ProofCta() {
           3 статьи и 10 аудитов бесплатно
         </Link>
       </div>
-      <ReviewsCarousel />
     </section>
   );
 }

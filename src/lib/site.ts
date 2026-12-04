@@ -55,7 +55,7 @@ export const PLANS = [
       "Недельный отчёт по проекту",
     ],
     team: ["1 проект", "Поддержка по почте"],
-    notIncluded: ["API", "Готовятся и в тариф не входят: тональность упоминаний, Центр действий, команда"],
+    notIncluded: ["API", "Готовятся и в тариф не входят: тональность упоминаний, команда"],
     limits: {
       users: 1,
       projects: 1,
@@ -98,7 +98,7 @@ export const PLANS = [
       "Недельный отчёт по проекту",
     ],
     team: ["1 проект", "Поддержка по почте"],
-    notIncluded: ["API (есть на Росте)", "Готовятся и в тариф не входят: тональность упоминаний, Центр действий, команда"],
+    notIncluded: ["API (есть на Росте)", "Готовятся и в тариф не входят: тональность упоминаний, команда"],
     limits: {
       users: 2,
       projects: 1,
@@ -141,7 +141,7 @@ export const PLANS = [
       "Недельный отчёт по проекту",
     ],
     team: ["2 проекта", "Поддержка по почте"],
-    notIncluded: ["Готовятся и в тариф не входят: тональность упоминаний, Центр действий, команда"],
+    notIncluded: ["Готовятся и в тариф не входят: тональность упоминаний, команда"],
     limits: {
       users: 4,
       projects: 2,
@@ -167,6 +167,8 @@ export type NavItem = {
   desc: string;
   icon: string;
   highlight?: boolean;
+  /** Модуль в разработке: страница честно говорит об этом, в меню стоит пометка «скоро». */
+  soon?: boolean;
 };
 
 export type NavGroup = {
@@ -174,74 +176,66 @@ export type NavGroup = {
   items: NavItem[];
 };
 
+// Меню «Платформа» повторяет порядок работы в кабинете: измерить → понять → сделать.
+// В первых трёх группах только то, что действительно работает; несуществующие модули
+// собраны в «Скоро» — раньше они стояли в общем ряду и продавались как готовые.
 export const PLATFORM: NavGroup[] = [
   {
-    label: "Исследовать",
+    label: "Измерить",
     items: [
-      {
-        href: "/platforma/obem-ii-poiska",
-        title: "Объём ИИ-поиска",
-        desc: "Как часто формулировку задают нейросетям в России",
-        icon: "search",
-        highlight: true,
-      },
       {
         href: "/platforma/issledovatel-brendov",
         title: "Исследователь брендов",
-        desc: "Как модели в России говорят о любом бренде",
+        desc: "Кого модели советуют клиентам — с текстами ответов",
         icon: "radar",
+        highlight: true,
+      },
+      {
+        href: "/instrumenty/audit-stranitsy",
+        title: "Аудит сайта",
+        desc: "Техника, тонкие страницы, доступ роботам",
+        icon: "scan",
+      },
+      {
+        href: "/instrumenty/perelinkovka",
+        title: "Перелинковка",
+        desc: "Страницы без входящих ссылок и доноры для них",
+        icon: "pages",
+      },
+      {
+        href: "/instrumenty/proverka-robots-txt",
+        title: "ИИ-боты",
+        desc: "Пущены ли роботы нейросетей на сайт",
+        icon: "bot",
       },
     ],
   },
   {
-    label: "Отслеживать",
-    items: [
-      {
-        href: "/platforma/monitoring-vidimosti",
-        title: "Мониторинг ИИ-видимости",
-        desc: "Яндекс, Google и модели — в одной строке каждый день",
-        icon: "eye",
-      },
-      {
-        href: "/platforma/analitika-agentov",
-        title: "Аналитика ИИ-агентов",
-        desc: "Кто ходит на сайт: Яндекс, Google, GPTBot, GigaChat",
-        icon: "pulse",
-      },
-      {
-        href: "/platforma/treker-pokupok",
-        title: "Трекер ИИ-покупок",
-        desc: "Ваш артикул в ответе — и ссылка на сайт или на Ozon",
-        icon: "cart",
-      },
-      {
-        href: "/platforma/treker-reklamy",
-        title: "Трекер ИИ-рекламы",
-        desc: "Директ, Ads и редкие блоки внутри ответов",
-        icon: "megaphone",
-      },
-    ],
-  },
-  {
-    label: "Приоритизировать",
+    label: "Понять",
     items: [
       {
         href: "/platforma/tsentr-deystviy",
         title: "Центр действий",
-        desc: "5–10 задач недели, не триста пунктов аудита",
+        desc: "Очередь задач недели из аудита, ссылок и замера",
         icon: "bolt",
+      },
+      {
+        href: "/instrumenty/kanibalizatsiya",
+        title: "Каннибализация",
+        desc: "Какие страницы спорят за один запрос",
+        icon: "chart",
+      },
+      {
+        href: "/instrumenty/llms-txt",
+        title: "llms.txt",
+        desc: "Краткая версия сайта для нейросетей",
+        icon: "file",
       },
     ],
   },
   {
-    label: "Действовать",
+    label: "Сделать",
     items: [
-      {
-        href: "/platforma/ii-agenty",
-        title: "ИИ-агенты",
-        desc: "Настроили и забыли. Агенты делают работу.",
-        icon: "bot",
-      },
       {
         href: "/platforma/avtor-statey",
         title: "Автор статей",
@@ -251,8 +245,61 @@ export const PLATFORM: NavGroup[] = [
       {
         href: "/platforma/kontent-agent",
         title: "Контент-агент",
-        desc: "Любой формат, который отгружает команда, экспертным голосом",
+        desc: "Контент-план и пакетная генерация по списку ключей",
         icon: "spark",
+      },
+      {
+        href: "/instrumenty/ochelovechivatel",
+        title: "Очеловечиватель",
+        desc: "Убирает обороты, по которым текст читается как машинный",
+        icon: "spark",
+      },
+    ],
+  },
+  {
+    label: "Скоро",
+    items: [
+      {
+        href: "/platforma/monitoring-vidimosti",
+        title: "Мониторинг ИИ-видимости",
+        desc: "Динамика доли ответов по каждой модели",
+        icon: "eye",
+        soon: true,
+      },
+      {
+        href: "/platforma/analitika-agentov",
+        title: "Аналитика ИИ-агентов",
+        desc: "Кто из роботов ходит на сайт",
+        icon: "pulse",
+        soon: true,
+      },
+      {
+        href: "/platforma/treker-pokupok",
+        title: "Трекер ИИ-покупок",
+        desc: "Какой товар модель советует купить",
+        icon: "cart",
+        soon: true,
+      },
+      {
+        href: "/platforma/treker-reklamy",
+        title: "Трекер ИИ-рекламы",
+        desc: "Реклама внутри ответов моделей",
+        icon: "megaphone",
+        soon: true,
+      },
+      {
+        href: "/platforma/ii-agenty",
+        title: "ИИ-агенты",
+        desc: "Автономные сценарии без ручного запуска",
+        icon: "bot",
+        soon: true,
+      },
+      {
+        href: "/platforma/obem-ii-poiska",
+        title: "Объём ИИ-поиска",
+        desc: "Статистика запросов к нейросетям",
+        icon: "search",
+        soon: true,
       },
     ],
   },
@@ -482,17 +529,17 @@ export const RESOURCES: NavGroup[] = [
 
 export const FEATURED = {
   platform: {
-    badge: "НОВОЕ",
-    title: "Представляем Хаб проектов в INSONT для мультибрендовых команд",
-    desc: "Единый вид всех проектов мониторинга брендов в пространстве. ИИ-видимость, доля цитирования и тренды — в одном месте.",
-    href: "/platforma/monitoring-vidimosti",
+    badge: "Кабинет",
+    title: "Одна очередь работ на неделю",
+    desc: "Аудит, перелинковка и замер в нейросетях складывают задачи в Центр действий. Сначала важное, с инструкцией как исправить.",
+    href: "/platforma/tsentr-deystviy",
     image: "hub",
   },
   resources: {
-    badge: "НОВОЕ ИССЛЕДОВАНИЕ",
-    title: "Что растит видимость в нейросетях в России — и что нет",
-    desc: "1 240 коммерческих сайтов РФ. Цитаты домена важнее тональности. В Яндексе рядом едет витрина.",
-    href: "/blog/issledovanie-ii-vidimosti-rf",
+    badge: "Руководство",
+    title: "AEO и GEO: как отвечают нейросети",
+    desc: "Откуда модель берёт ответ, что на сайте мешает цитате и с чего начать замер бренда.",
+    href: "/resursy/rukovodstvo-geo",
     image: "study",
   },
 };

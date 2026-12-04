@@ -14,6 +14,7 @@ import { MockBotErrors, MockBotLog, MockBotVisits, MockRobots } from "@/componen
 import { pageMetadata } from "@/components/FeatureView";
 import { PageAdvantages } from "@/components/Advantages";
 import { FaqList } from "@/components/FaqList";
+import { ModuleNotice } from "@/components/ModuleNotice";
 
 const page = FEATURES.find((p) => p.slug === "analitika-agentov")!;
 export const metadata: Metadata = pageMetadata(page);
@@ -65,6 +66,17 @@ export default function Page() {
       />
       <article className="mx-auto max-w-[1100px] px-5 py-12">
         <Breadcrumbs path={page.path} lastName="Аналитика роботов" />
+        <ModuleNotice
+          name="Аналитика ИИ-агентов"
+          what="Задумана как журнал визитов: какие роботы и ассистенты приходят на сайт и что читают."
+          now={{
+            text: "Журнала визитов пока нет. Уже работает проверка доступа: пущены ли на сайт GPTBot, ClaudeBot, PerplexityBot, YandexBot и Googlebot.",
+            links: [
+              { href: "/instrumenty/proverka-robots-txt", title: "Проверить robots.txt" },
+              { href: "/kabinet/boty", title: "ИИ-боты в кабинете" },
+            ],
+          }}
+        />
         <p className="text-sm font-semibold uppercase tracking-[0.14em] text-orange">
           {page.eyebrow}
         </p>
@@ -253,7 +265,7 @@ export default function Page() {
               desc: "Короткий файл, который модели иногда читают",
             },
             { href: "/keysy/moysklad", title: "Кейс МойСклад", desc: "Справка за логином не цитируется" },
-            { href: "/tseny", title: "Тарифы", desc: "Базовые заходы видны уже на Старте" },
+            { href: "/tseny", title: "Тарифы", desc: "Что входит в тарифы сейчас" },
           ]}
         />
       </article>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Michroma, Onest } from "next/font/google";
 import { SiteChrome } from "@/components/SiteChrome";
 import { UrlBarLoad } from "@/components/UrlBarLoad";
 import { YandexMetrika } from "@/components/YandexMetrika";
@@ -7,18 +6,13 @@ import { SITE } from "@/lib/site";
 import { THEME_BOOT } from "@/lib/theme";
 import "./globals.css";
 
-const sans = Onest({
-  variable: "--font-sans",
-  subsets: ["latin", "cyrillic", "cyrillic-ext"],
-  display: "swap",
-});
-
-const brand = Michroma({
-  variable: "--font-brand",
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-});
+// Шрифты лежат в public/fonts и объявлены в globals.css. Основные два файла
+// кириллицы и латиницы грузим заранее: так текст почти не успевает показаться запасным шрифтом
+const PRELOAD_FONTS = [
+  "/fonts/Inter-cyrillic.woff2",
+  "/fonts/Inter-latin.woff2",
+  "/fonts/Inter-currency.woff2",
+];
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -91,8 +85,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ru"
       data-theme="light"
       suppressHydrationWarning
-      className={`${sans.variable} ${brand.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
+      <head>
+        {PRELOAD_FONTS.map((href) => (
+          <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
+        ))}
+      </head>
       <body className="flex min-h-full min-w-0 max-w-full flex-col overflow-x-clip bg-bg text-ink">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <UrlBarLoad />

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { currentAccount, badRequest, limitReached, unauthorized } from "@/lib/api";
 import { publicProfile, trySpend } from "@/lib/store/accounts";
 import { auditFromCrawl, campaignFromCrawl, crawlSite } from "@/lib/internal-links";
+import { actionsFromLinks } from "@/lib/actions/collect";
+import { upsertActions } from "@/lib/store/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ export async function POST(req: Request) {
     mode?: unknown;
     maxPages?: unknown;
     focusTargets?: unknown;
+    projectId?: unknown;
   };
 
   const siteUrl = String(body.siteUrl || "").trim();
@@ -44,5 +47,8 @@ export async function POST(req: Request) {
 
   const audit = auditFromCrawl(crawl);
   const result = mode === "campaign" ? { ...campaignFromCrawl(crawl, focusTargets || []), audit } : audit;
-  return NextResponse.json({ mode, ...result, profile: publicProfile(spend.acc) });
+  // Предложения «откуда сослаться» становятся задачами очереди; исчезнувшие закрываются сами
+  const projectId = String(body.projectId || "site").slice(0, 80);
+  const queue = upsertActions(acc.id, projectId, "links", "site", actionsFromLinks(audit, projectId));
+  return NextResponse.json({ mode, ...result, profile: publicProfile(spend.acc), queue });
 }

@@ -73,7 +73,7 @@ export default function PerelinkovkaPage() {
     const res = await fetch("/api/kabinet/perelinkovka", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ siteUrl: project!.url, mode, maxPages }),
+      body: JSON.stringify({ siteUrl: project!.url, mode, maxPages, projectId: project!.id }),
     });
     const data = (await res.json().catch(() => ({}))) as { profile?: Partial<Session>; error?: string } & Partial<Report>;
     setBusy("");

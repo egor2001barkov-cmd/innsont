@@ -54,6 +54,21 @@ export default function OnboardingPage() {
       setErr("Укажите сайт: https://www.example.ru");
       return;
     }
+    // Повторная отправка после первого сохранения (двойной клик, возврат назад): второй проект
+    // не создаём и не показываем ошибку лимита — открываем уже добавленный сайт
+    const host = (u: string) => {
+      try {
+        return new URL(u).host;
+      } catch {
+        return u;
+      }
+    };
+    const existing = projects.find((p) => host(p.url) === host(site));
+    if (existing) {
+      saveActiveProjectId(existing.id);
+      window.location.assign("/kabinet/audit?first=1");
+      return;
+    }
     if (projects.length >= plan.limits.projects) {
       setErr(`На тарифе «${plan.name}» лимит проектов: ${plan.limits.projects}`);
       return;
@@ -127,7 +142,7 @@ export default function OnboardingPage() {
 
         <section>
           <h3 className="text-sm font-semibold">Кто вы</h3>
-          <p className="mt-0.5 text-[12px] text-[#9ca3af]">Необязательно, как в американских кабинетах</p>
+          <p className="mt-0.5 text-[12px] text-[#9ca3af]">Необязательно: помогает подобрать примеры под вашу роль</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {ROLES.map((r) => (
               <button
