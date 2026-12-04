@@ -4,12 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { PLANS, formatRub } from "@/lib/site";
 import type { Session } from "@/lib/session";
+import { payWaysText, useCardPayments } from "./useCardPayments";
 import { Ico } from "./icons";
 
-/** Карточки тарифов в кабинете: кнопка ведёт на заявку счёта, текущий тариф — с датой окончания. */
+/**
+ * Карточки тарифов в кабинете. Кнопка ведёт на оплату: картой, если онлайн-оплата
+ * подключена на сервере, иначе на заявку счёта. Текущий тариф — с датой окончания.
+ */
 export function PricingCards({ session }: { session: Session }) {
   const [period, setPeriod] = useState<"monthly" | "annual">(session.billing === "annual" ? "annual" : "monthly");
   const [open, setOpen] = useState<string | null>(null);
+  const card = useCardPayments();
 
   return (
     <div>
@@ -46,7 +51,7 @@ export function PricingCards({ session }: { session: Session }) {
                 </button>
               ) : (
                 <Link href={`/oplata?plan=${p.id}&period=${period === "annual" ? "annual" : "monthly"}`} className="ws-plan-btn">
-                  Запросить счёт
+                  {card?.enabled ? "Оплатить" : "Запросить счёт"}
                 </Link>
               )}
               <div className="ws-plan-rows">
@@ -68,11 +73,7 @@ export function PricingCards({ session }: { session: Session }) {
                   </span>
                   <b>{p.limits.audits}</b>
                 </div>
-                <button
-                  type="button"
-                  className="ws-plan-more"
-                  onClick={() => setOpen(open === p.id ? null : p.id)}
-                >
+                <button type="button" className="ws-plan-more" onClick={() => setOpen(open === p.id ? null : p.id)}>
                   Все возможности <Ico name="chev" className="h-4 w-4" />
                 </button>
                 {open === p.id && (
@@ -88,7 +89,17 @@ export function PricingCards({ session }: { session: Session }) {
         })}
       </div>
       <p className="mt-8 text-center text-[14px] text-[#4b5563]">
-        Оплата по счёту для юрлиц и ИП: заявка → счёт на почту → тариф активируется после оплаты. Автосписания нет.
+        {payWaysText(card)}
+        {card?.enabled && (
+          <>
+            {" "}
+            Для юрлиц и ИП —{" "}
+            <Link href="/oplata?invoice=1" className="text-orange underline-offset-2 hover:underline">
+              заявка на счёт
+            </Link>
+            .
+          </>
+        )}
       </p>
     </div>
   );

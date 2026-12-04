@@ -115,7 +115,11 @@ export default function Page() {
             . AEO — короткий блок ответа над выдачей, если он вообще есть. GEO —
             ответ генеративной модели: GigaChat, Алиса, YandexGPT, ChatGPT,
             Gemini. Мы смотрим все три в одном кабинете, потому что иначе
-            команда чинит одно и пропускает заявки из другого.
+            команда{" "}
+            <Link href="/pochemu-insont" className="font-semibold text-orange">
+              чинит одно и пропускает заявки
+            </Link>{" "}
+            из другого.
           </p>
           <div className="mt-6 grid gap-3 md:grid-cols-3">
             <Sub n="01" title="Поиск">

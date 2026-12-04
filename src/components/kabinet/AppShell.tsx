@@ -406,7 +406,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               генераций текста в месяц. Статьи и данные сохранены.
             </p>
             <Link href="/kabinet/tarify" className="ws-btn ws-btn-primary py-1.5 text-[13px]">
-              Запросить счёт
+              Оплатить тариф
             </Link>
           </div>
         )}

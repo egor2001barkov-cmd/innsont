@@ -237,6 +237,13 @@ export default function Page() {
               </div>
             </li>
           </ul>
+          <p className="mt-6 max-w-3xl text-[16px] leading-relaxed text-[#3a3632]">
+            Кто ещё работает в кабинете и с каким объёмом статей и аудитов —{" "}
+            <Link href="/dlya-komand" className="font-semibold text-orange">
+              на странице для команд
+            </Link>
+            .
+          </p>
         </section>
 
         <section className="card mt-16 p-7 md:p-10">

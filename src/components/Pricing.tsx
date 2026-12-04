@@ -6,7 +6,16 @@ import { PLANS, SITE, formatRub } from "@/lib/site";
 import { Icon } from "./Icons";
 import { Ico } from "./kabinet/icons";
 
-export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) {
+export function PricingCards({
+  cta = "trial",
+  card = false,
+  ways = "картой",
+}: {
+  cta?: "trial" | "checkout";
+  /** Подключена ли на сервере оплата картой: от этого зависит подпись кнопки и текст под карточками. */
+  card?: boolean;
+  ways?: string;
+}) {
   const [annual, setAnnual] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -43,7 +52,7 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
                 <span>/мес</span>
               </div>
               <Link href={href} className="ws-plan-btn">
-                Выбрать
+                {cta === "checkout" ? (card ? "Оплатить" : "Запросить счёт") : "Выбрать"}
               </Link>
               <div className="ws-plan-rows">
                 <div className="ws-plan-row">
@@ -90,7 +99,8 @@ export function PricingCards({ cta = "trial" }: { cta?: "trial" | "checkout" }) 
         })}
       </div>
       <p className="mt-6 text-center text-sm text-muted">
-        Оплата по счёту для юрлиц и ИП. Без карты доступны 3 статьи, 10 аудитов и 20 генераций текста в месяц.
+        {card ? `Оплата ${ways} онлайн или по счёту для юрлиц и ИП.` : "Оплата по счёту для юрлиц и ИП."} Без карты
+        доступны 3 статьи, 10 аудитов и 20 генераций текста в месяц.
       </p>
       <p className="mt-4 text-center text-sm text-orange">
         Нужно больше?{" "}
@@ -228,7 +238,7 @@ function Block({
   );
 }
 
-export function CompareTable() {
+export function CompareTable({ card = false }: { card?: boolean }) {
   const rows = useMemo(
     () => [
       ["Для кого", "Один специалист: первый замер и первые статьи", "Штатный SEO и контент-команда", "Два проекта и доступ к API"],
@@ -247,9 +257,9 @@ export function CompareTable() {
       ["Публикация в WordPress, экспорт", "Да", "Да", "Да"],
       ["API", "—", "—", "2 000 вызовов в месяц"],
       ["Тональность, Центр действий, команда", "готовятся", "готовятся", "готовятся"],
-      ["Оплата", "Счёт для юрлиц и ИП", "Счёт для юрлиц и ИП", "Счёт для юрлиц и ИП"],
+      ["Оплата", card ? "Карта онлайн или счёт" : "Счёт для юрлиц и ИП", card ? "Карта онлайн или счёт" : "Счёт для юрлиц и ИП", card ? "Карта онлайн или счёт" : "Счёт для юрлиц и ИП"],
     ],
-    []
+    [card]
   );
   return (
     <div className="table-wrap card mt-16">

@@ -110,7 +110,7 @@ export default function RegisterPage() {
       <Breadcrumbs path="/registratsiya" />
       <h1 className="text-4xl">Создайте кабинет INSONT</h1>
       <p className="mt-2 text-muted">
-        Без карты. Бесплатно каждый месяц: 3 статьи, 10 аудитов сайта и 20 генераций текста. Дальше — тариф по счёту.
+        Без карты. Бесплатно каждый месяц: 3 статьи, 10 аудитов сайта и 20 генераций текста. Дальше — тариф, оплатить можно из кабинета.
         Пароль нужен, чтобы кабинет и статьи были вашими: храним только защищённый хэш.
       </p>
       <ul className="mt-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed">
@@ -118,6 +118,13 @@ export default function RegisterPage() {
           <li key={line}>{line}</li>
         ))}
       </ul>
+      <p className="mt-4 text-sm text-muted">
+        С чего начать после регистрации — в{" "}
+        <Link href="/resursy/pomoshch" className="font-semibold text-orange underline-offset-2 hover:underline">
+          центре помощи
+        </Link>
+        .
+      </p>
       <Suspense fallback={<FormFallback />}>
         <Form />
       </Suspense>

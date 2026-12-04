@@ -112,6 +112,14 @@ export default function Page() {
           .
         </p>
 
+        <p className="mt-3 leading-relaxed text-[#3a3632]">
+          Порядок шагов — от ключей до повторного замера — в{" "}
+          <Link href="/strategiya" className="font-semibold text-orange">
+            общем плане на неделю
+          </Link>
+          .
+        </p>
+
         <PageAdvantages path="/strategiya/kontent" />
         <SeeAlso
           links={[

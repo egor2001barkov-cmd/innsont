@@ -13,7 +13,7 @@ export default function PlanPage() {
     <div className="mx-auto max-w-6xl">
       {dev ? (
         <p className="mb-6 rounded-lg bg-[#111827] px-4 py-3 text-sm text-white">
-          Вход как разработчик: лимиты не действуют. Заявки на счёт создавать нельзя.
+          Вход как разработчик: лимиты не действуют, оплачивать тариф не нужно.
         </p>
       ) : session.paid ? (
         <p className="mb-6 text-sm text-[#6b7280]">

@@ -166,27 +166,35 @@ export function paidUntilFrom(start: Date, period: "month" | "year") {
 }
 
 /**
- * Активирует тариф по заявке. Оплаченный период начинает считать от более поздней из дат:
- * сейчас или конец действующего тарифа, чтобы продление не съедало уже оплаченные дни.
+ * Включает тариф на месяц или год. Оплаченный период начинает считать от более поздней
+ * из дат: сейчас или конец действующего тарифа, чтобы продление не съедало уже
+ * оплаченные дни. Возвращает дату окончания периода. Один путь для счёта и для
+ * онлайн-оплаты: любое «оплачено» меняется только здесь.
  */
+export function applyPaidPlan(acc: Account, plan: PlanId, period: "month" | "year"): string {
+  const now = new Date();
+  const current = acc.paid && acc.paidUntil ? new Date(acc.paidUntil) : null;
+  const start = current && current.getTime() > now.getTime() ? current : now;
+  const paidUntil = paidUntilFrom(start, period);
+
+  acc.plan = plan;
+  acc.billing = period === "year" ? "annual" : "monthly";
+  acc.paid = true;
+  acc.paidUntil = paidUntil;
+  acc.paymentFailed = false;
+  acc.failedAmount = 0;
+  saveAccount(acc);
+  return paidUntil;
+}
+
+/** Активирует тариф по заявке на счёт (менеджер подтвердил оплату). */
 export function activatePlanForInvoice(id: string): InvoiceRequest | { error: string } {
   const req = getInvoiceRequest(id);
   if (!req) return { error: "Заявка не найдена" };
   const acc = findById(req.accountId);
   if (!acc) return { error: "Аккаунт заявки не найден" };
 
-  const now = new Date();
-  const current = acc.paid && acc.paidUntil ? new Date(acc.paidUntil) : null;
-  const start = current && current.getTime() > now.getTime() ? current : now;
-  const paidUntil = paidUntilFrom(start, req.period);
-
-  acc.plan = req.plan;
-  acc.billing = req.period === "year" ? "annual" : "monthly";
-  acc.paid = true;
-  acc.paidUntil = paidUntil;
-  acc.paymentFailed = false;
-  acc.failedAmount = 0;
-  saveAccount(acc);
+  const paidUntil = applyPaidPlan(acc, req.plan, req.period);
 
   req.status = "оплачен";
   req.paidUntil = paidUntil;

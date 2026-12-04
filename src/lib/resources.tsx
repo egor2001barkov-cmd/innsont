@@ -16,18 +16,27 @@ export function resourceMeta(
   };
 }
 
+/**
+ * Каркас текстовых страниц.
+ * advantages=false — когда у страницы нет своего блока преимуществ: общий блок повторял
+ * бы чужой текст. cta=null убирает призыв, cta=<CtaBand …/> — ставит свой.
+ */
 export function ResourceShell({
   eyebrow,
   h1,
   lead,
   children,
   path,
+  advantages = true,
+  cta,
 }: {
   eyebrow: string;
   h1: string;
   lead: string;
   children: React.ReactNode;
   path: string;
+  advantages?: boolean;
+  cta?: React.ReactNode;
 }) {
   return (
     <div className="rays">
@@ -48,9 +57,9 @@ export function ResourceShell({
         <h1 className="mt-3 text-4xl md:text-5xl">{h1}</h1>
         <p className="mt-4 text-lg text-muted">{lead}</p>
         <div className="prose-ru mt-8">{children}</div>
-        <PageAdvantages path={path} />
+        {advantages && <PageAdvantages path={path} />}
       </article>
-      <CtaBand />
+      {cta === undefined ? <CtaBand /> : cta}
     </div>
   );
 }

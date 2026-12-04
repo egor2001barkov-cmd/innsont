@@ -597,7 +597,7 @@ export function HomePlansTeaser() {
       </p>
       <h2 className="mt-3 text-center text-4xl md:text-5xl">Три подписки. Год −10%</h2>
       <p className="mx-auto mt-4 max-w-2xl text-center text-muted">
-        Оплата по счёту для юрлиц и ИП, в рублях. Без карты доступны 3 статьи, 10 аудитов
+        Оплата в рублях; для юрлиц и ИП — по счёту. Без карты доступны 3 статьи, 10 аудитов
         и 20 генераций текста в месяц, потом выбираете тариф. Возврат 7 дней после оплаты.
       </p>
       <div className="mt-10 grid gap-4 md:grid-cols-3">

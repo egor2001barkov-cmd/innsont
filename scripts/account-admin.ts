@@ -13,9 +13,13 @@
  *   invoice <номер> <статус> [комментарий] сменить статус: новая | счёт выставлен | оплачен | отменена
  *   activate <номер>                       заявка оплачена — активировать тариф аккаунту
  *   account <почта>                        состояние аккаунта без хэша пароля
+ *   payments                               последние 30 онлайн-платежей (Точка Банк)
+ *   payment <номер>                        запись одного онлайн-платежа
+ *   leads                                  последние 50 заявок на демо с сайта
  *
  * Скрипт меняет данные напрямую, в обход кабинета: только для администратора сервера.
  * Пароли и токены в логи не пишутся (сгенерированный пароль печатается один раз тому, кто запустил).
+ * Настройка самого банка — отдельный scripts/tochka-setup.ts.
  */
 
 import { randomInt } from "node:crypto";
@@ -28,7 +32,7 @@ const appDir = appDirIdx >= 0 ? args.splice(appDirIdx, 2)[1] : "/opt/innsont-app
 const [command, ...rest] = args;
 
 if (!command) {
-  console.log("Команды: reset-password | set-paid | invoices | invoice | activate | account. Подробнее — в начале файла.");
+  console.log("Команды: reset-password | set-paid | invoices | invoice | activate | account | payments | payment | leads. Подробнее — в начале файла.");
   process.exit(1);
 }
 
@@ -128,6 +132,38 @@ switch (command) {
     const acc = find(rest[0] || "");
     const { password: _pw, ...restAcc } = acc;
     console.log(JSON.stringify({ ...restAcc, usage: accounts.usageOf(acc) }, null, 2));
+    break;
+  }
+  case "payments": {
+    // Онлайн-платежи всех аккаунтов; идентификатор операции банка нужен для сверки или возврата
+    const payments = await import("@/lib/store/payments");
+    const items = payments.recentPayments(30);
+    if (!items.length) console.log("Онлайн-платежей ещё не было.");
+    for (const p of items) {
+      console.log(
+        `${p.id}  ${p.status}  ${billing.planName(p.plan)} ${p.period === "year" ? "год" : "месяц"}  ${p.amount.toLocaleString("ru-RU")} ₽  ${p.email}  операция: ${p.providerPaymentId || "—"}${p.paidUntil ? "  тариф до " + p.paidUntil.slice(0, 10) : ""}${p.note ? "  примечание: " + p.note : ""}${p.errorDetail ? "  ошибка: " + p.errorDetail : ""}`,
+      );
+    }
+    break;
+  }
+  case "payment": {
+    const payments = await import("@/lib/store/payments");
+    const p = payments.getPayment(rest[0] || "");
+    if (!p) {
+      console.error(`Платёж ${rest[0] || ""} не найден.`);
+      process.exit(1);
+    }
+    console.log(JSON.stringify(p, null, 2));
+    break;
+  }
+  case "leads": {
+    // Заявки на демо с сайта; «письмо ушло» означает, что поддержка получила уведомление
+    const leads = await import("@/lib/store/leads");
+    const items = leads.listDemoLeads(50);
+    if (!items.length) console.log("Заявок на демо ещё не было.");
+    for (const l of items) {
+      console.log(`${l.id}  ${l.createdAt.slice(0, 10)}  ${l.name}  ${l.email}${l.company ? "  " + l.company : ""}${l.site ? "  " + l.site : ""}${l.size ? "  команда " + l.size : ""}  письмо: ${l.notified ? "ушло" : "НЕ ушло"}${l.note ? "  пожелание: " + l.note : ""}`);
+    }
     break;
   }
   default:

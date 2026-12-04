@@ -131,6 +131,14 @@ export default function Page() {
           .
         </p>
 
+        <p className="mt-3 leading-relaxed text-[#3a3632]">
+          Как обе стратегии собираются в{" "}
+          <Link href="/strategiya" className="font-semibold text-orange">
+            одну очередь работ на неделю
+          </Link>
+          .
+        </p>
+
         <PageAdvantages path="/strategiya/seo" />
         <SeeAlso
           links={[

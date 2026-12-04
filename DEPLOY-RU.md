@@ -205,7 +205,7 @@ Bing Webmaster Tools: сайт добавляется вручную на bing.c
 счётчики отдельные (`src/lib/site.ts`, `FREE_LIMITS`). У лимита сервер отвечает 402
 с текстом, что делать дальше.
 
-**Оплата.** Платёжного шлюза нет: пользователь оставляет заявку на счёт
+**Оплата по счёту.** Пользователь оставляет заявку на счёт
 (`/oplata`, `data/billing/requests/СЧ-ГГММ-NNN.json`), счёт выставляет менеджер, после
 оплаты тариф активируется командой (из папки репозитория, данные берутся из `/opt/innsont-app/data`):
 
@@ -215,6 +215,48 @@ cd /opt/innsont && node --experimental-strip-types --import ./scripts/tsalias-re
 ```
 
 Тот же скрипт: `reset-password <почта>` (сгенерированный пароль печатается один раз),
-`set-paid <почта> <тариф> <дней|ГГГГ-ММ-ДД>`, `account <почта>`. Оплаченный период
+`set-paid <почта> <тариф> <дней|ГГГГ-ММ-ДД>`, `account <почта>`, `payments` (последние
+онлайн-платежи), `payment <номер>`, `leads` (заявки на демо). Оплаченный период
 хранится в `paidUntil` аккаунта и гасится автоматически по истечении.
+
+## Онлайн-оплата картой — Точка Банк (с 04.12.2026)
+
+Платёжные ссылки интернет-эквайринга: сервер создаёт ссылку на месяц или год
+(`POST /api/billing/pay`), покупатель платит на странице банка, данные карты к нам
+не поступают. Тариф включается только после подтверждения оплаты банком (`APPROVED`,
+сумма и номер заказа совпали) — в `src/lib/payments/service.ts`. Автопродления нет.
+
+1. В интернет-банке Точки: «Сервисы» → «Интернет-эквайринг» → заявка; затем
+   «Сервисы» → «Интеграции и API» → «Создать JWT-ключ» с разрешениями
+   `MakeAcquiringOperation`, `ReadAcquiringData`, `ReadCustomerData`, `ManageWebhookData`.
+2. В `/opt/innsont-app/.env` добавить `TOCHKA_JWT_TOKEN` и `TOCHKA_CLIENT_ID`
+   (оба показываются в интернет-банке при создании ключа; остальное найдётся само), затем
+   `systemctl restart innsont-app` — пересборка не нужна. Ключи в логи не выводятся.
+3. Проверить и подписать уведомления (из папки репозитория):
+
+```
+cd /opt/innsont && node --env-file=/opt/innsont-app/.env --experimental-strip-types --import ./scripts/tsalias-register.mjs scripts/tochka-setup.ts check
+cd /opt/innsont && node --env-file=/opt/innsont-app/.env --experimental-strip-types --import ./scripts/tsalias-register.mjs scripts/tochka-setup.ts webhook
+```
+
+4. Банк советует проверить боевой контур оплатой в 1 ₽: `tochka-setup.ts test-link`,
+   затем `status <operationId>` и `refund <operationId> 1`.
+
+Два пути подтверждения: уведомление банка (`POST /api/billing/tochka/webhook`, подпись
+RS256 проверяется публичным ключом банка, который запрашивается у банка и держится
+в памяти час) и сверка операции через API при возврате покупателя на `/oplata`.
+Если банк при уведомлении ещё не подтвердил операцию, отвечаем 503 — банк повторит.
+
+Что учесть:
+
+- API Точки подписан сертификатом Минцифры. В стандартном хранилище Node его нет, поэтому
+  корень встроен в `src/lib/payments/russian-ca.ts` (файл с gu-st.ru, отпечаток сверен) и
+  добавляется только в запросы к банку. `NODE_EXTRA_CA_CERTS` на сервере не нужен.
+- `TOCHKA_RECEIPTS=1` просит банк прислать кассовый чек — нужна фискализация, подключённая
+  в интернет-банке, и `TOCHKA_TAX_SYSTEM` (`osn`, `usn_income`, …). По умолчанию чек
+  не запрашивается. Ставка НДС в чеке — `TOCHKA_VAT_TYPE` (по умолчанию `none`).
+- Способы оплаты — `TOCHKA_PAYMENT_MODES`, по умолчанию `card`.
+- Записи платежей: `data/billing/payments/PM-ГГММ-NNN.json`.
+- Заглушка `PAYMENTS_MOCK=1` (страница «оплаты» с кнопками) работает только без
+  `TOCHKA_JWT_TOKEN` — только для локальной проверки.
 `data/billing/` и `data/reset-tokens/` бэкапятся вместе с `data/`.
